@@ -41,6 +41,8 @@ model User {
   clientLoans            ClientLoan[] @relation("ClientLoanCreatedBy")
   deletedClientLoans ClientLoan[] @relation("ClientLoanDeletedBy")
   reviewedReportRequests ClientReportRequest[]
+  /// Branches whose طلبات الحساب this user last opened or closed.
+  reportRequestsToggledBranches Branch[] @relation("BranchReportRequestsToggle")
 
   @@index([name])
   @@index([phone])
@@ -203,6 +205,12 @@ model Branch {
   forwardedDeliveryCosts Json                       @default("[]")
   receivingDeliveryCosts Json                       @default("[]")
   isChild                Boolean                    @default(false)
+  /// طلبات الحساب: when false the branch's clients can't send new requests
+  /// (managers open it on the accounting day). Sent requests stay reviewable.
+  reportRequestsOpen        Boolean                 @default(true)
+  reportRequestsUpdatedAt   DateTime?
+  reportRequestsUpdatedById Int?
+  reportRequestsUpdatedBy   User?                   @relation("BranchReportRequestsToggle", fields: [reportRequestsUpdatedById], references: [id], onDelete: SetNull)
   automaticUpdate        AutomaticUpdate[]
   company                Company                    @relation(fields: [companyId], references: [id])
   parentBranch           Branch?                    @relation("BranchHierarchy", fields: [parentBranchId], references: [id])

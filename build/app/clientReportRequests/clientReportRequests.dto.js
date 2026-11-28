@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ReportRequestsListSchema = exports.ReportRequestRejectSchema = exports.ReportRequestParamsSchema = exports.ReportRequestPreviewSchema = exports.ReportRequestCreateSchema = void 0;
+exports.ReportRequestBranchesUpdateSchema = exports.ReportRequestsListSchema = exports.ReportRequestRejectSchema = exports.ReportRequestParamsSchema = exports.ReportRequestPreviewSchema = exports.ReportRequestCreateSchema = void 0;
 const client_1 = require("@prisma/client");
 const zod_1 = require("zod");
 const numericInput = zod_1.z.union([zod_1.z.number(), zod_1.z.string().trim().min(1)]);
@@ -22,6 +22,14 @@ exports.ReportRequestsListSchema = zod_1.z.object({
     page: idSchema.default(1),
     size: numericInput.pipe(zod_1.z.coerce.number().int().min(1).max(100)).default(10),
     status: zod_1.z.nativeEnum(client_1.ReportRequestStatus).optional(),
-    client_id: idSchema.optional()
+    client_id: idSchema.optional(),
+    branch_id: idSchema.optional()
 });
+/** Open or close طلبات الحساب; no branchIDs = every branch (company managers only). */
+exports.ReportRequestBranchesUpdateSchema = zod_1.z
+    .object({
+    open: zod_1.z.union([zod_1.z.boolean(), zod_1.z.enum(["true", "false"]).transform((value) => value === "true")]),
+    branchIDs: zod_1.z.array(idSchema).min(1).max(500).optional()
+})
+    .strict();
 //# sourceMappingURL=clientReportRequests.dto.js.map

@@ -31,6 +31,15 @@ class ClientReportRequestsController {
         const result = await repository.getRequests(user(res), filters);
         res.status(200).json({ status: "success", ...result });
     });
+    getBranches = (0, catchAsync_1.catchAsync)(async (_req, res) => {
+        const data = await repository.getBranches(user(res));
+        res.status(200).json({ status: "success", data });
+    });
+    setBranchesOpen = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const body = clientReportRequests_dto_1.ReportRequestBranchesUpdateSchema.parse(req.body);
+        const data = await repository.setBranchesOpen(user(res), body);
+        res.status(200).json({ status: "success", data });
+    });
     getRequestPdf = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const { requestID } = clientReportRequests_dto_1.ReportRequestParamsSchema.parse(req.params);
         const pdf = await repository.getRequestPdf(user(res), requestID);

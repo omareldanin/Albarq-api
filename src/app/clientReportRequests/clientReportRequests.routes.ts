@@ -48,6 +48,25 @@ router.patch(
     /* #swagger.tags = ['Client Report Requests'] */
 );
 
+// Dashboard side: open / close طلبات الحساب per branch (e.g. only on the accounting day)
+router.get(
+    "/client-report-requests/branches",
+    isLoggedIn,
+    reviewers,
+    controller.getBranches
+    /* #swagger.tags = ['Client Report Requests']
+       #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.' */
+);
+router.patch(
+    "/client-report-requests/branches",
+    isLoggedIn,
+    isAutherized([EmployeeRole.COMPANY_MANAGER, EmployeeRole.BRANCH_MANAGER]),
+    controller.setBranchesOpen
+    /* #swagger.tags = ['Client Report Requests']
+       #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.'
+       #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['open'], properties: {open: {type: 'boolean'}, branchIDs: {type: 'array', items: {type: 'integer'}}}}}}} */
+);
+
 // Both sides: the request as a draft delivered report PDF
 router.get(
     "/client-report-requests/:requestID/pdf",
@@ -71,6 +90,7 @@ router.get(
     /* #swagger.tags = ['Client Report Requests']
        #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']}
        #swagger.parameters['client_id'] = {in: 'query', type: 'integer'}
+       #swagger.parameters['branch_id'] = {in: 'query', type: 'integer', description: 'Client branch, within the reviewer\'s scope'}
        #swagger.parameters['page'] = {in: 'query', type: 'integer', default: 1}
        #swagger.parameters['size'] = {in: 'query', type: 'integer', default: 10, maximum: 100} */
 );

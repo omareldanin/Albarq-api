@@ -9,6 +9,7 @@ import {OrdersRepository} from "../orders/orders.repository";
 import {ReportCreateOrdersFiltersSchema} from "../reports/reports.dto";
 import {ReportsService} from "../reports/reports.service";
 import type {
+  ReportRequestBranchesUpdateType,
   ReportRequestCreateType,
   ReportRequestsListType,
 } from "./clientReportRequests.dto";
@@ -86,6 +87,17 @@ const requestReform = (request: RequestRow) => ({
   },
 });
 
+const REQUESTS_CLOSED_MESSAGE =
+  "طلبات الحساب مغلقة حالياً في فرعك، يمكنك الطلب عند فتحها";
+
+const branchSelect = {
+  id: true,
+  name: true,
+  reportRequestsOpen: true,
+  reportRequestsUpdatedAt: true,
+  reportRequestsUpdatedBy: {select: {id: true, name: true}},
+} satisfies Prisma.BranchSelect;
+
 const formatAmount = (value: number) =>
   new Intl.NumberFormat("en-US").format(value);
 
@@ -115,6 +127,25 @@ export class ClientReportRequestsRepository {
     return {companyId: user.companyID, client: {branchId: user.branchId}};
   }
 
+  /** Branches an employee sees in طلبات الحساب: the same scope as the requests. */
+  private branchScope(user: loggedInUserType): Prisma.BranchWhereInput {
+    if (!user.companyID)
+      throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+    if (user.role === EmployeeRole.COMPANY_MANAGER || user.mainRepository) {
+      return {companyId: user.companyID};
+    }
+    if (!user.branchId) throw new AppError("انت غير مرتبط بفرع", 403);
+    return {companyId: user.companyID, id: user.branchId};
+  }
+
+  /** Company managers open or close any branch; branch managers only their own. */
+  private canToggleBranch(user: loggedInUserType, branchId: number) {
+    return (
+      user.role === EmployeeRole.COMPANY_MANAGER ||
+      (user.role === EmployeeRole.BRANCH_MANAGER && user.branchId === branchId)
+    );
+  }
+
   /**
    * What the client would get now, and anything that stops a request.
    * A client with more than one store asks per store: without storeID the figures
@@ -134,7 +165,8 @@ export class ClientReportRequestsRepository {
     // One store: the request is always for it.
     const storeId = storeID ?? (stores.length === 1 ? stores[0].id : undefined);
 
-    const [orders, perStore, loans, unconfirmedReports, pendings] = await Promise.all([
+    const [orders, perStore, loans, unconfirmedReports, pendings, clientBranch] =
+      await Promise.all([
       prisma.order.aggregate({
         where: eligibleOrders(clientId, storeId),
         _count: {id: true},
@@ -161,7 +193,13 @@ export class ClientReportRequestsRepository {
         select: requestSelect,
         orderBy: {id: "desc"},
       }),
+      prisma.client.findUnique({
+        where: {id: clientId},
+        select: {branch: {select: {reportRequestsOpen: true}}},
+      }),
     ]);
+    // Managers open the branch on the accounting day; clients without a branch can always ask.
+    const requestsOpen = clientBranch?.branch?.reportRequestsOpen ?? true;
     const ordersCount = orders._count.id;
     const clientNet = orders._sum.clientNet ?? 0;
     const loansTotal = loans.total;
@@ -176,8 +214,9 @@ export class ClientReportRequestsRepository {
           : pendings[0];
 
     // The first reason that blocks a new request, if any.
-    const blockReason =
-      storeRequired && storeId === undefined
+    const blockReason = !requestsOpen
+      ? REQUESTS_CLOSED_MESSAGE
+      : storeRequired && storeId === undefined
         ? "اختر المتجر الذي تريد طلب حسابه"
         : pending
       ? storeRequired
@@ -212,6 +251,7 @@ export class ClientReportRequestsRepository {
       unconfirmedReports,
       pendingRequest: pending ? requestReform(pending) : null,
       pendingRequests: pendings.map(requestReform),
+      requestsOpen,
       canRequest: blockReason === null,
       blockReason,
     };
@@ -289,9 +329,14 @@ export class ClientReportRequestsRepository {
     filters: ReportRequestsListType,
   ) => {
     const where: Prisma.ClientReportRequestWhereInput = {
-      ...this.reviewScope(user),
-      status: filters.status,
-      clientId: filters.client_id,
+      AND: [
+        this.reviewScope(user),
+        {
+          status: filters.status,
+          clientId: filters.client_id,
+          ...(filters.branch_id ? {client: {branchId: filters.branch_id}} : {}),
+        },
+      ],
     };
     const [requests, count, pending] = await Promise.all([
       prisma.clientReportRequest.findMany({
@@ -311,6 +356,63 @@ export class ClientReportRequestsRepository {
       pagesCount: Math.max(1, Math.ceil(count / filters.size)),
       data: {requests: requests.map(requestReform), pendingCount: pending},
     };
+  };
+
+  /** Each branch in scope: open or closed, who changed it, and its pending requests. */
+  getBranches = async (user: loggedInUserType) => {
+    const [branches, pendings] = await Promise.all([
+      prisma.branch.findMany({
+        where: this.branchScope(user),
+        select: branchSelect,
+        orderBy: {id: "asc"},
+      }),
+      prisma.clientReportRequest.findMany({
+        where: {...this.reviewScope(user), status: "PENDING"},
+        select: {client: {select: {branchId: true}}},
+      }),
+    ]);
+    return branches.map((branch) => ({
+      ...branch,
+      pendingCount: pendings.filter(
+        (request) => request.client.branchId === branch.id,
+      ).length,
+      canToggle: this.canToggleBranch(user, branch.id),
+    }));
+  };
+
+  /**
+   * Opens or closes طلبات الحساب. Company managers pass branchIDs (none = every
+   * branch of the company); branch managers can only change their own branch.
+   */
+  setBranchesOpen = async (
+    user: loggedInUserType,
+    data: ReportRequestBranchesUpdateType,
+  ) => {
+    if (!user.companyID)
+      throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+    let branchIDs = data.branchIDs;
+    if (user.role === EmployeeRole.BRANCH_MANAGER) {
+      if (!user.branchId) throw new AppError("انت غير مرتبط بفرع", 403);
+      if (branchIDs?.some((id) => id !== user.branchId)) {
+        throw new AppError("يمكنك فتح أو إغلاق طلبات فرعك فقط", 403);
+      }
+      branchIDs = [user.branchId];
+    } else if (user.role !== EmployeeRole.COMPANY_MANAGER) {
+      throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+    }
+    const updated = await prisma.branch.updateMany({
+      where: {
+        companyId: user.companyID,
+        ...(branchIDs ? {id: {in: branchIDs}} : {}),
+      },
+      data: {
+        reportRequestsOpen: data.open,
+        reportRequestsUpdatedAt: new Date(),
+        reportRequestsUpdatedById: user.id,
+      },
+    });
+    if (updated.count === 0) throw new AppError("الفرع غير موجود", 404);
+    return this.getBranches(user);
   };
 
   /**

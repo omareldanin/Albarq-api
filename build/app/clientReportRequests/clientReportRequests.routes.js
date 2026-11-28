@@ -27,6 +27,16 @@ router.post("/client-report-requests", isLoggedIn_1.isLoggedIn, client, upload_1
 router.patch("/client-report-requests/:requestID/cancel", isLoggedIn_1.isLoggedIn, client, controller.cancelRequest
 /* #swagger.tags = ['Client Report Requests'] */
 );
+// Dashboard side: open / close طلبات الحساب per branch (e.g. only on the accounting day)
+router.get("/client-report-requests/branches", isLoggedIn_1.isLoggedIn, reviewers, controller.getBranches
+/* #swagger.tags = ['Client Report Requests']
+   #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.' */
+);
+router.patch("/client-report-requests/branches", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPANY_MANAGER, client_1.EmployeeRole.BRANCH_MANAGER]), controller.setBranchesOpen
+/* #swagger.tags = ['Client Report Requests']
+   #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.'
+   #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['open'], properties: {open: {type: 'boolean'}, branchIDs: {type: 'array', items: {type: 'integer'}}}}}}} */
+);
 // Both sides: the request as a draft delivered report PDF
 router.get("/client-report-requests/:requestID/pdf", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.ClientRole.CLIENT, client_1.EmployeeRole.COMPANY_MANAGER, client_1.EmployeeRole.BRANCH_MANAGER, client_1.EmployeeRole.ACCOUNTANT], [client_1.Permission.CREATE_CLIENT_REPORT]), controller.getRequestPdf
 /* #swagger.tags = ['Client Report Requests']
@@ -38,6 +48,7 @@ router.get("/client-report-requests", isLoggedIn_1.isLoggedIn, reviewers, contro
 /* #swagger.tags = ['Client Report Requests']
    #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']}
    #swagger.parameters['client_id'] = {in: 'query', type: 'integer'}
+   #swagger.parameters['branch_id'] = {in: 'query', type: 'integer', description: 'Client branch, within the reviewer\'s scope'}
    #swagger.parameters['page'] = {in: 'query', type: 'integer', default: 1}
    #swagger.parameters['size'] = {in: 'query', type: 'integer', default: 10, maximum: 100} */
 );

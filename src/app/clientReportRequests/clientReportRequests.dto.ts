@@ -25,8 +25,18 @@ export const ReportRequestsListSchema = z.object({
     page: idSchema.default(1),
     size: numericInput.pipe(z.coerce.number().int().min(1).max(100)).default(10),
     status: z.nativeEnum(ReportRequestStatus).optional(),
-    client_id: idSchema.optional()
+    client_id: idSchema.optional(),
+    branch_id: idSchema.optional()
 });
+
+/** Open or close طلبات الحساب; no branchIDs = every branch (company managers only). */
+export const ReportRequestBranchesUpdateSchema = z
+    .object({
+        open: z.union([z.boolean(), z.enum(["true", "false"]).transform((value) => value === "true")]),
+        branchIDs: z.array(idSchema).min(1).max(500).optional()
+    })
+    .strict();
 
 export type ReportRequestCreateType = z.infer<typeof ReportRequestCreateSchema>;
 export type ReportRequestsListType = z.infer<typeof ReportRequestsListSchema>;
+export type ReportRequestBranchesUpdateType = z.infer<typeof ReportRequestBranchesUpdateSchema>;

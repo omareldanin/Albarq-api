@@ -1,6 +1,7 @@
 import { catchAsync } from "../../lib/catchAsync";
 import type { loggedInUserType } from "../../types/user";
 import {
+    ReportRequestBranchesUpdateSchema,
     ReportRequestCreateSchema,
     ReportRequestParamsSchema,
     ReportRequestPreviewSchema,
@@ -40,6 +41,17 @@ export class ClientReportRequestsController {
         const filters = ReportRequestsListSchema.parse(req.query);
         const result = await repository.getRequests(user(res), filters);
         res.status(200).json({ status: "success", ...result });
+    });
+
+    getBranches = catchAsync(async (_req, res) => {
+        const data = await repository.getBranches(user(res));
+        res.status(200).json({ status: "success", data });
+    });
+
+    setBranchesOpen = catchAsync(async (req, res) => {
+        const body = ReportRequestBranchesUpdateSchema.parse(req.body);
+        const data = await repository.setBranchesOpen(user(res), body);
+        res.status(200).json({ status: "success", data });
     });
 
     getRequestPdf = catchAsync(async (req, res) => {

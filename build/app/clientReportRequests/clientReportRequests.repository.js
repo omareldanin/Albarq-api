@@ -68,6 +68,14 @@ const requestReform = (request) => ({
         branch: request.client.branch,
     },
 });
+const REQUESTS_CLOSED_MESSAGE = "طلبات الحساب مغلقة حالياً في فرعك، يمكنك الطلب عند فتحها";
+const branchSelect = {
+    id: true,
+    name: true,
+    reportRequestsOpen: true,
+    reportRequestsUpdatedAt: true,
+    reportRequestsUpdatedBy: { select: { id: true, name: true } },
+};
 const formatAmount = (value) => new Intl.NumberFormat("en-US").format(value);
 class ClientReportRequestsRepository {
     clientID(user) {
@@ -90,6 +98,22 @@ class ClientReportRequestsRepository {
             throw new AppError_1.AppError("انت غير مرتبط بفرع", 403);
         return { companyId: user.companyID, client: { branchId: user.branchId } };
     }
+    /** Branches an employee sees in طلبات الحساب: the same scope as the requests. */
+    branchScope(user) {
+        if (!user.companyID)
+            throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+        if (user.role === client_1.EmployeeRole.COMPANY_MANAGER || user.mainRepository) {
+            return { companyId: user.companyID };
+        }
+        if (!user.branchId)
+            throw new AppError_1.AppError("انت غير مرتبط بفرع", 403);
+        return { companyId: user.companyID, id: user.branchId };
+    }
+    /** Company managers open or close any branch; branch managers only their own. */
+    canToggleBranch(user, branchId) {
+        return (user.role === client_1.EmployeeRole.COMPANY_MANAGER ||
+            (user.role === client_1.EmployeeRole.BRANCH_MANAGER && user.branchId === branchId));
+    }
     /**
      * What the client would get now, and anything that stops a request.
      * A client with more than one store asks per store: without storeID the figures
@@ -108,7 +132,7 @@ class ClientReportRequestsRepository {
         const storeRequired = stores.length > 1;
         // One store: the request is always for it.
         const storeId = storeID ?? (stores.length === 1 ? stores[0].id : undefined);
-        const [orders, perStore, loans, unconfirmedReports, pendings] = await Promise.all([
+        const [orders, perStore, loans, unconfirmedReports, pendings, clientBranch] = await Promise.all([
             db_1.prisma.order.aggregate({
                 where: eligibleOrders(clientId, storeId),
                 _count: { id: true },
@@ -135,7 +159,13 @@ class ClientReportRequestsRepository {
                 select: requestSelect,
                 orderBy: { id: "desc" },
             }),
+            db_1.prisma.client.findUnique({
+                where: { id: clientId },
+                select: { branch: { select: { reportRequestsOpen: true } } },
+            }),
         ]);
+        // Managers open the branch on the accounting day; clients without a branch can always ask.
+        const requestsOpen = clientBranch?.branch?.reportRequestsOpen ?? true;
         const ordersCount = orders._count.id;
         const clientNet = orders._sum.clientNet ?? 0;
         const loansTotal = loans.total;
@@ -147,19 +177,21 @@ class ClientReportRequestsRepository {
                 ? undefined
                 : pendings[0];
         // The first reason that blocks a new request, if any.
-        const blockReason = storeRequired && storeId === undefined
-            ? "اختر المتجر الذي تريد طلب حسابه"
-            : pending
-                ? storeRequired
-                    ? "لديك طلب حساب قيد المراجعة لهذا المتجر"
-                    : "لديك طلب حساب قيد المراجعة"
-                : unconfirmedReports > 0
-                    ? `يجب تأكيد استلام كشوفات الواصل السابقة أولاً (${unconfirmedReports})`
-                    : ordersCount === 0
-                        ? "لا توجد طلبات واصلة لعمل كشف حساب"
-                        : loansTotal > clientNet
-                            ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet)})`
-                            : null;
+        const blockReason = !requestsOpen
+            ? REQUESTS_CLOSED_MESSAGE
+            : storeRequired && storeId === undefined
+                ? "اختر المتجر الذي تريد طلب حسابه"
+                : pending
+                    ? storeRequired
+                        ? "لديك طلب حساب قيد المراجعة لهذا المتجر"
+                        : "لديك طلب حساب قيد المراجعة"
+                    : unconfirmedReports > 0
+                        ? `يجب تأكيد استلام كشوفات الواصل السابقة أولاً (${unconfirmedReports})`
+                        : ordersCount === 0
+                            ? "لا توجد طلبات واصلة لعمل كشف حساب"
+                            : loansTotal > clientNet
+                                ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet)})`
+                                : null;
         return {
             storeRequired,
             storeId: storeId ?? null,
@@ -181,6 +213,7 @@ class ClientReportRequestsRepository {
             unconfirmedReports,
             pendingRequest: pending ? requestReform(pending) : null,
             pendingRequests: pendings.map(requestReform),
+            requestsOpen,
             canRequest: blockReason === null,
             blockReason,
         };
@@ -243,9 +276,14 @@ class ClientReportRequestsRepository {
     };
     getRequests = async (user, filters) => {
         const where = {
-            ...this.reviewScope(user),
-            status: filters.status,
-            clientId: filters.client_id,
+            AND: [
+                this.reviewScope(user),
+                {
+                    status: filters.status,
+                    clientId: filters.client_id,
+                    ...(filters.branch_id ? { client: { branchId: filters.branch_id } } : {}),
+                },
+            ],
         };
         const [requests, count, pending] = await Promise.all([
             db_1.prisma.clientReportRequest.findMany({
@@ -265,6 +303,59 @@ class ClientReportRequestsRepository {
             pagesCount: Math.max(1, Math.ceil(count / filters.size)),
             data: { requests: requests.map(requestReform), pendingCount: pending },
         };
+    };
+    /** Each branch in scope: open or closed, who changed it, and its pending requests. */
+    getBranches = async (user) => {
+        const [branches, pendings] = await Promise.all([
+            db_1.prisma.branch.findMany({
+                where: this.branchScope(user),
+                select: branchSelect,
+                orderBy: { id: "asc" },
+            }),
+            db_1.prisma.clientReportRequest.findMany({
+                where: { ...this.reviewScope(user), status: "PENDING" },
+                select: { client: { select: { branchId: true } } },
+            }),
+        ]);
+        return branches.map((branch) => ({
+            ...branch,
+            pendingCount: pendings.filter((request) => request.client.branchId === branch.id).length,
+            canToggle: this.canToggleBranch(user, branch.id),
+        }));
+    };
+    /**
+     * Opens or closes طلبات الحساب. Company managers pass branchIDs (none = every
+     * branch of the company); branch managers can only change their own branch.
+     */
+    setBranchesOpen = async (user, data) => {
+        if (!user.companyID)
+            throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+        let branchIDs = data.branchIDs;
+        if (user.role === client_1.EmployeeRole.BRANCH_MANAGER) {
+            if (!user.branchId)
+                throw new AppError_1.AppError("انت غير مرتبط بفرع", 403);
+            if (branchIDs?.some((id) => id !== user.branchId)) {
+                throw new AppError_1.AppError("يمكنك فتح أو إغلاق طلبات فرعك فقط", 403);
+            }
+            branchIDs = [user.branchId];
+        }
+        else if (user.role !== client_1.EmployeeRole.COMPANY_MANAGER) {
+            throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+        }
+        const updated = await db_1.prisma.branch.updateMany({
+            where: {
+                companyId: user.companyID,
+                ...(branchIDs ? { id: { in: branchIDs } } : {}),
+            },
+            data: {
+                reportRequestsOpen: data.open,
+                reportRequestsUpdatedAt: new Date(),
+                reportRequestsUpdatedById: user.id,
+            },
+        });
+        if (updated.count === 0)
+            throw new AppError_1.AppError("الفرع غير موجود", 404);
+        return this.getBranches(user);
     };
     /**
      * The request as a delivered client report PDF, marked as a draft, so the reviewer

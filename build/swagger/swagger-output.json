@@ -8048,6 +8048,14 @@
                         }
                     },
                     {
+                        "name": "branch_id",
+                        "in": "query",
+                        "description": "Client branch, within the reviewer's scope",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "name": "page",
                         "in": "query",
                         "default": 1,
@@ -8098,6 +8106,72 @@
                 "responses": {
                     "default": {
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/client-report-requests/branches": {
+            "get": {
+                "tags": [
+                    "Client Report Requests"
+                ],
+                "description": "Branches in the reviewer\\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Client Report Requests"
+                ],
+                "description": "Opens or closes طلبات الحساب. When closed, the branch\\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "open"
+                                ],
+                                "properties": {
+                                    "open": {
+                                        "type": "boolean"
+                                    },
+                                    "branchIDs": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
