@@ -138,12 +138,9 @@ export class ClientReportRequestsRepository {
     return {companyId: user.companyID, id: user.branchId};
   }
 
-  /** Company managers open or close any branch; branch managers only their own. */
-  private canToggleBranch(user: loggedInUserType, branchId: number) {
-    return (
-      user.role === EmployeeRole.COMPANY_MANAGER ||
-      (user.role === EmployeeRole.BRANCH_MANAGER && user.branchId === branchId)
-    );
+  /** Only the company manager opens or closes طلبات الحساب; others just see the state. */
+  private canToggleBranches(user: loggedInUserType) {
+    return user.role === EmployeeRole.COMPANY_MANAGER;
   }
 
   /**
@@ -376,13 +373,13 @@ export class ClientReportRequestsRepository {
       pendingCount: pendings.filter(
         (request) => request.client.branchId === branch.id,
       ).length,
-      canToggle: this.canToggleBranch(user, branch.id),
+      canToggle: this.canToggleBranches(user),
     }));
   };
 
   /**
-   * Opens or closes طلبات الحساب. Company managers pass branchIDs (none = every
-   * branch of the company); branch managers can only change their own branch.
+   * Opens or closes طلبات الحساب (company manager only): branchIDs, or none for
+   * every branch of the company.
    */
   setBranchesOpen = async (
     user: loggedInUserType,
@@ -390,16 +387,10 @@ export class ClientReportRequestsRepository {
   ) => {
     if (!user.companyID)
       throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
-    let branchIDs = data.branchIDs;
-    if (user.role === EmployeeRole.BRANCH_MANAGER) {
-      if (!user.branchId) throw new AppError("انت غير مرتبط بفرع", 403);
-      if (branchIDs?.some((id) => id !== user.branchId)) {
-        throw new AppError("يمكنك فتح أو إغلاق طلبات فرعك فقط", 403);
-      }
-      branchIDs = [user.branchId];
-    } else if (user.role !== EmployeeRole.COMPANY_MANAGER) {
-      throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+    if (!this.canToggleBranches(user)) {
+      throw new AppError("فتح وإغلاق طلبات الحساب لمدير الشركة فقط", 403);
     }
+    const {branchIDs} = data;
     const updated = await prisma.branch.updateMany({
       where: {
         companyId: user.companyID,

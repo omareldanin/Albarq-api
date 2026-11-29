@@ -30,11 +30,11 @@ router.patch("/client-report-requests/:requestID/cancel", isLoggedIn_1.isLoggedI
 // Dashboard side: open / close طلبات الحساب per branch (e.g. only on the accounting day)
 router.get("/client-report-requests/branches", isLoggedIn_1.isLoggedIn, reviewers, controller.getBranches
 /* #swagger.tags = ['Client Report Requests']
-   #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.' */
+   #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle (company manager only).' */
 );
-router.patch("/client-report-requests/branches", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPANY_MANAGER, client_1.EmployeeRole.BRANCH_MANAGER]), controller.setBranchesOpen
+router.patch("/client-report-requests/branches", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPANY_MANAGER]), controller.setBranchesOpen
 /* #swagger.tags = ['Client Report Requests']
-   #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.'
+   #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company manager only: branchIDs, or none for every branch.'
    #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['open'], properties: {open: {type: 'boolean'}, branchIDs: {type: 'array', items: {type: 'integer'}}}}}}} */
 );
 // Both sides: the request as a draft delivered report PDF

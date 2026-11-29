@@ -55,15 +55,15 @@ router.get(
     reviewers,
     controller.getBranches
     /* #swagger.tags = ['Client Report Requests']
-       #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.' */
+       #swagger.description = 'Branches in the reviewer\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle (company manager only).' */
 );
 router.patch(
     "/client-report-requests/branches",
     isLoggedIn,
-    isAutherized([EmployeeRole.COMPANY_MANAGER, EmployeeRole.BRANCH_MANAGER]),
+    isAutherized([EmployeeRole.COMPANY_MANAGER]),
     controller.setBranchesOpen
     /* #swagger.tags = ['Client Report Requests']
-       #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.'
+       #swagger.description = 'Opens or closes طلبات الحساب. When closed, the branch\'s clients cannot send new requests; pending ones stay reviewable. Company manager only: branchIDs, or none for every branch.'
        #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['open'], properties: {open: {type: 'boolean'}, branchIDs: {type: 'array', items: {type: 'integer'}}}}}}} */
 );
 

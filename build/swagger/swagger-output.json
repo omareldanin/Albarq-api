@@ -8115,7 +8115,7 @@
                 "tags": [
                     "Client Report Requests"
                 ],
-                "description": "Branches in the reviewer\\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle.",
+                "description": "Branches in the reviewer\\'s scope (company managers and main repository: all; others: their branch) with reportRequestsOpen, who changed it last, pendingCount, and canToggle (company manager only).",
                 "parameters": [
                     {
                         "name": "authorization",
@@ -8135,7 +8135,7 @@
                 "tags": [
                     "Client Report Requests"
                 ],
-                "description": "Opens or closes طلبات الحساب. When closed, the branch\\'s clients cannot send new requests; pending ones stay reviewable. Company managers: branchIDs, or none for every branch. Branch managers: their own branch only.",
+                "description": "Opens or closes طلبات الحساب. When closed, the branch\\'s clients cannot send new requests; pending ones stay reviewable. Company manager only: branchIDs, or none for every branch.",
                 "parameters": [
                     {
                         "name": "authorization",

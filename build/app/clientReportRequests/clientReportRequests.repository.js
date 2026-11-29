@@ -109,10 +109,9 @@ class ClientReportRequestsRepository {
             throw new AppError_1.AppError("انت غير مرتبط بفرع", 403);
         return { companyId: user.companyID, id: user.branchId };
     }
-    /** Company managers open or close any branch; branch managers only their own. */
-    canToggleBranch(user, branchId) {
-        return (user.role === client_1.EmployeeRole.COMPANY_MANAGER ||
-            (user.role === client_1.EmployeeRole.BRANCH_MANAGER && user.branchId === branchId));
+    /** Only the company manager opens or closes طلبات الحساب; others just see the state. */
+    canToggleBranches(user) {
+        return user.role === client_1.EmployeeRole.COMPANY_MANAGER;
     }
     /**
      * What the client would get now, and anything that stops a request.
@@ -320,28 +319,20 @@ class ClientReportRequestsRepository {
         return branches.map((branch) => ({
             ...branch,
             pendingCount: pendings.filter((request) => request.client.branchId === branch.id).length,
-            canToggle: this.canToggleBranch(user, branch.id),
+            canToggle: this.canToggleBranches(user),
         }));
     };
     /**
-     * Opens or closes طلبات الحساب. Company managers pass branchIDs (none = every
-     * branch of the company); branch managers can only change their own branch.
+     * Opens or closes طلبات الحساب (company manager only): branchIDs, or none for
+     * every branch of the company.
      */
     setBranchesOpen = async (user, data) => {
         if (!user.companyID)
             throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
-        let branchIDs = data.branchIDs;
-        if (user.role === client_1.EmployeeRole.BRANCH_MANAGER) {
-            if (!user.branchId)
-                throw new AppError_1.AppError("انت غير مرتبط بفرع", 403);
-            if (branchIDs?.some((id) => id !== user.branchId)) {
-                throw new AppError_1.AppError("يمكنك فتح أو إغلاق طلبات فرعك فقط", 403);
-            }
-            branchIDs = [user.branchId];
+        if (!this.canToggleBranches(user)) {
+            throw new AppError_1.AppError("فتح وإغلاق طلبات الحساب لمدير الشركة فقط", 403);
         }
-        else if (user.role !== client_1.EmployeeRole.COMPANY_MANAGER) {
-            throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
-        }
+        const { branchIDs } = data;
         const updated = await db_1.prisma.branch.updateMany({
             where: {
                 companyId: user.companyID,
