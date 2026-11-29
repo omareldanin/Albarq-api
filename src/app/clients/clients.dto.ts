@@ -19,6 +19,12 @@ export const ClientCreateSchema = z.object({
     if (val === "false") return false;
     return val;
   }, z.boolean().optional()),
+  /** «إظهار المبالغ» (default true): false = counts only on the app's home summary. */
+  showAmounts: z.preprocess((val) => {
+    if (val === "true") return true;
+    if (val === "false") return false;
+    return val;
+  }, z.boolean().optional()),
   isExternal: z.preprocess((val) => {
     if (val === "true") return true;
     if (val === "false") return false;

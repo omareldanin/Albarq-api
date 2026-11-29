@@ -60,6 +60,7 @@ class ClientsRepository {
                 token: data.token,
                 showNumbers: data.showNumbers,
                 showDeliveryNumber: data.showDeliveryNumber,
+                showAmounts: data.showAmounts,
                 isExternal: data.isExternal,
                 activeProfit: data.activeProfit,
                 branch: data.branchID
@@ -238,6 +239,7 @@ class ClientsRepository {
                 showNumbers: data.clientData.showNumbers,
                 isExternal: data.clientData.isExternal,
                 showDeliveryNumber: data.clientData.showDeliveryNumber,
+                showAmounts: data.clientData.showAmounts,
                 activeProfit: data.clientData.activeProfit,
                 repository: data.clientData.repositoryID
                     ? {

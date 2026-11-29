@@ -57,6 +57,24 @@ const XlsxPopulate = require("xlsx-populate");
 const employeesRepository = new employees_repository_1.EmployeesRepository();
 const ordersService = new orders_service_1.OrdersService();
 const ordersRepository = new orders_repository_1.OrdersRepository();
+/**
+ * «إظهار المبالغ» of the client the user sees statistics for (clients and their
+ * assistants). Staff always see amounts.
+ */
+const clientShowAmounts = async (user) => {
+    const clientId = user.role === "CLIENT"
+        ? user.id
+        : user.role === "CLIENT_ASSISTANT"
+            ? user.clientId
+            : undefined;
+    if (!clientId)
+        return true;
+    const client = await db_1.prisma.client.findUnique({
+        where: { id: clientId },
+        select: { showAmounts: true },
+    });
+    return client?.showAmounts ?? true;
+};
 class OrdersController {
     getReceivingManagerAgents = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const status = receivingAgentManager_1.managerStatusSchema.parse(req.query.status);
@@ -1513,13 +1531,16 @@ class OrdersController {
             companyReport: req.query.company_report,
             orderType: req.query.orderType,
         });
-        const statistics = await ordersService.getOrdersStatistic({
-            loggedInUser: loggedInUser,
-            filters: filters,
-        });
+        const [statistics, showAmounts] = await Promise.all([
+            ordersService.getOrdersStatistic({
+                loggedInUser: loggedInUser,
+                filters: filters,
+            }),
+            clientShowAmounts(loggedInUser),
+        ]);
         res.status(200).json({
             status: "success",
-            data: statistics,
+            data: { ...statistics, showAmounts },
         });
     });
     getOrdersStatisticsV2 = (0, catchAsync_1.catchAsync)(async (req, res) => {
@@ -1543,13 +1564,16 @@ class OrdersController {
             companyReport: req.query.company_report,
             orderType: req.query.orderType,
         });
-        const statistics = await ordersService.getOrdersStatisticV2({
-            loggedInUser: loggedInUser,
-            filters: filters,
-        });
+        const [statistics, showAmounts] = await Promise.all([
+            ordersService.getOrdersStatisticV2({
+                loggedInUser: loggedInUser,
+                filters: filters,
+            }),
+            clientShowAmounts(loggedInUser),
+        ]);
         res.status(200).json({
             status: "success",
-            data: statistics,
+            data: { ...statistics, showAmounts },
         });
     });
     getRepositorOrdersStatistics = (0, catchAsync_1.catchAsync)(async (req, res) => {

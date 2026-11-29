@@ -54,6 +54,25 @@ const ordersService = new OrdersService();
 
 const ordersRepository = new OrdersRepository();
 
+/**
+ * «إظهار المبالغ» of the client the user sees statistics for (clients and their
+ * assistants). Staff always see amounts.
+ */
+const clientShowAmounts = async (user: loggedInUserType) => {
+  const clientId =
+    user.role === "CLIENT"
+      ? user.id
+      : user.role === "CLIENT_ASSISTANT"
+        ? user.clientId
+        : undefined;
+  if (!clientId) return true;
+  const client = await prisma.client.findUnique({
+    where: {id: clientId},
+    select: {showAmounts: true},
+  });
+  return client?.showAmounts ?? true;
+};
+
 export class OrdersController {
   getReceivingManagerAgents = catchAsync(async (req, res) => {
     const status = managerStatusSchema.parse(req.query.status);
@@ -1750,14 +1769,17 @@ export class OrdersController {
       orderType: req.query.orderType,
     });
 
-    const statistics = await ordersService.getOrdersStatistic({
-      loggedInUser: loggedInUser,
-      filters: filters,
-    });
+    const [statistics, showAmounts] = await Promise.all([
+      ordersService.getOrdersStatistic({
+        loggedInUser: loggedInUser,
+        filters: filters,
+      }),
+      clientShowAmounts(loggedInUser),
+    ]);
 
     res.status(200).json({
       status: "success",
-      data: statistics,
+      data: {...statistics, showAmounts},
     });
   });
 
@@ -1784,14 +1806,17 @@ export class OrdersController {
       orderType: req.query.orderType,
     });
 
-    const statistics = await ordersService.getOrdersStatisticV2({
-      loggedInUser: loggedInUser,
-      filters: filters,
-    });
+    const [statistics, showAmounts] = await Promise.all([
+      ordersService.getOrdersStatisticV2({
+        loggedInUser: loggedInUser,
+        filters: filters,
+      }),
+      clientShowAmounts(loggedInUser),
+    ]);
 
     res.status(200).json({
       status: "success",
-      data: statistics,
+      data: {...statistics, showAmounts},
     });
   });
 

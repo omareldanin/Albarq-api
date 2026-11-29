@@ -25,6 +25,14 @@ exports.ClientCreateSchema = zod_1.z.object({
             return false;
         return val;
     }, zod_1.z.boolean().optional()),
+    /** «إظهار المبالغ» (default true): false = counts only on the app's home summary. */
+    showAmounts: zod_1.z.preprocess((val) => {
+        if (val === "true")
+            return true;
+        if (val === "false")
+            return false;
+        return val;
+    }, zod_1.z.boolean().optional()),
     isExternal: zod_1.z.preprocess((val) => {
         if (val === "true")
             return true;

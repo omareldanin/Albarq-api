@@ -9540,6 +9540,11 @@
                             "boolean"
                         ]
                     },
+                    "showAmounts": {
+                        "type": [
+                            "boolean"
+                        ]
+                    },
                     "isExternal": {
                         "type": [
                             "boolean"
@@ -9680,6 +9685,11 @@
                         ]
                     },
                     "showDeliveryNumber": {
+                        "type": [
+                            "boolean"
+                        ]
+                    },
+                    "showAmounts": {
                         "type": [
                             "boolean"
                         ]

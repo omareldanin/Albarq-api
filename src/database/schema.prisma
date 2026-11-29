@@ -132,6 +132,8 @@ model Client {
   receivingAgentId          Int?
   showNumbers               Boolean                   @default(false)
   showDeliveryNumber        Boolean                   @default(false)
+  /// «إظهار المبالغ»: false = the app's home summary shows order counts only.
+  showAmounts               Boolean                   @default(true)
   isExternal                Boolean                   @default(false)
   apiKeyHash                String?
   status                    Json                      @default("[]")
