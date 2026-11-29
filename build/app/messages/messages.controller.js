@@ -1017,35 +1017,61 @@ class MessagesController {
         });
         res.status(200).json({ message: "success" });
     });
+    /**
+     * Deletes the sender's own messages (others' are skipped and counted), keeps
+     * each chat's message count right, then tells the open chats to refresh.
+     */
     deleteMessages = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const user = res.locals.user;
-        const { ids } = req.body;
-        if (!ids || ids.length === 0) {
+        const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
+        const ids = [
+            ...new Set(raw.map(Number).filter((id) => Number.isInteger(id) && id > 0)),
+        ];
+        if (ids.length === 0) {
             throw new AppError_1.AppError("ليس هناك رسائل", 400);
         }
-        // Fetch messages to validate ownership
-        const messages = await db_1.prisma.message.findMany({
-            where: { id: { in: ids } },
-            select: {
-                id: true,
-                createdById: true,
-                chatId: true,
-                Chat: {
-                    select: {
-                        orderId: true,
-                    },
-                },
-            },
+        if (ids.length > 200) {
+            throw new AppError_1.AppError("لا يمكن حذف أكثر من 200 رسالة مرة واحدة", 400);
+        }
+        // Only the sender can delete a message.
+        const own = await db_1.prisma.message.findMany({
+            where: { id: { in: ids }, createdById: user.id },
+            select: { id: true, chatId: true, Chat: { select: { orderId: true } } },
         });
-        server_1.io.to(`chat_${messages[0].Chat?.orderId}`).emit("newChatMessage", "");
-        // Delete them
-        await db_1.prisma.message.deleteMany({
-            where: {
-                id: { in: ids },
-                createdById: user.id,
-            },
+        if (own.length === 0) {
+            throw new AppError_1.AppError("يمكنك حذف رسائلك فقط", 403);
+        }
+        const deletedIds = own.map((message) => message.id);
+        const chatIds = [
+            ...new Set(own
+                .map((message) => message.chatId)
+                .filter((chatId) => chatId !== null)),
+        ];
+        await db_1.prisma.$transaction(async (tx) => {
+            await tx.message.deleteMany({
+                where: { id: { in: deletedIds }, createdById: user.id },
+            });
+            for (const chatId of chatIds) {
+                await tx.chat.update({
+                    where: { id: chatId },
+                    data: { numberOfMessages: await tx.message.count({ where: { chatId } }) },
+                });
+            }
         });
-        res.status(200).json({ message: "success" });
+        // After the delete, so the other side's refetch no longer sees them.
+        const orderIds = [
+            ...new Set(own
+                .map((message) => message.Chat?.orderId)
+                .filter((orderId) => Boolean(orderId))),
+        ];
+        for (const orderId of orderIds) {
+            server_1.io.to(`chat_${orderId}`).emit("newChatMessage", "");
+        }
+        res.status(200).json({
+            message: "success",
+            status: "success",
+            data: { deletedIds, skipped: ids.length - deletedIds.length },
+        });
     });
 }
 exports.MessagesController = MessagesController;
