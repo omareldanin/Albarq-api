@@ -197,6 +197,7 @@ export class OrdersService {
           },
         },
       });
+
       if (clientReceipt?.order) {
         throw new AppError("تم اضافه الوصل مسبق", 500);
       }

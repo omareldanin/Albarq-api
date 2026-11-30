@@ -57,8 +57,6 @@ export class ClientReceiptController {
         stores.map((s) => [s.id, {branchId: s.client.branchId!!}]),
       );
     }
-    console.log(receipts);
-    console.log(storesMap);
 
     // ==== Generate unique receipt IDs in memory FAST ====
     const usedIds = new Set<string>();

@@ -292,20 +292,27 @@ export class OrdersService {
         }
 
         const target = this.normalizeArabic(order.city_name);
+
         const locations = await prisma.location.findMany({
           where: {governorate, companyId: data.loggedInUser.companyID},
         });
+
         let match = locations.find(
           (l) => this.normalizeArabic(l.name) === target,
         );
+
         if (!match) {
-          match = locations[0];
+          match = locations.find(
+            (l) => l.name === governorateArabicNames[governorate],
+          );
         }
 
         let branchID = undefined;
+
         const branch = await branchesRepository.getBranchByLocation({
-          locationID: match?.id,
+          locationID: match?.id || locations[0].id,
         });
+
         if (!branch) {
           throw new AppError("لا يوجد فرع مرتبط بالموقع", 500);
         }
@@ -330,7 +337,7 @@ export class OrdersService {
           storeID: storeId,
           loggedInUser: data.loggedInUser,
           orderData: {...order},
-          locationID: 2,
+          locationID: match?.id || locations[0].id,
         });
 
         acceptedShipments.push({

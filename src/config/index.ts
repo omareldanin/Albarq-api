@@ -23,6 +23,8 @@ const schema = z.object({
   DO_SPACES_ENDPOINT: z.string().min(1),
   DO_SPACES_KEY: z.string().min(1),
   DO_SPACES_SECRET: z.string().min(1),
+  // Optional: full path to a pg_dump that matches the database server (PostgreSQL 16+).
+  PG_DUMP_PATH: z.string().optional(),
 });
 
 export const env = schema.parse(process.env);

@@ -246,11 +246,11 @@ class OrdersService {
                 });
                 let match = locations.find((l) => this.normalizeArabic(l.name) === target);
                 if (!match) {
-                    match = locations[0];
+                    match = locations.find((l) => l.name === locations_repository_1.governorateArabicNames[governorate]);
                 }
                 let branchID = undefined;
                 const branch = await branchesRepository.getBranchByLocation({
-                    locationID: match?.id,
+                    locationID: match?.id || locations[0].id,
                 });
                 if (!branch) {
                     throw new AppError_1.AppError("لا يوجد فرع مرتبط بالموقع", 500);
@@ -269,7 +269,7 @@ class OrdersService {
                     storeID: storeId,
                     loggedInUser: data.loggedInUser,
                     orderData: { ...order },
-                    locationID: 2,
+                    locationID: match?.id || locations[0].id,
                 });
                 acceptedShipments.push({
                     shipment_number: order.shipment_number,

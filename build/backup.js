@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.automaticBackUpCronJob = void 0;
+exports.automaticBackUpCronJob = exports.runBackup = void 0;
 const child_process_1 = require("child_process");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
@@ -44,76 +44,137 @@ const logger_1 = require("./lib/logger");
 // 🔧 CONFIG
 const BACKUP_DIR = path.resolve(__dirname, "../backups");
 const CREDENTIALS_PATH = path.resolve(__dirname, "../credentials.json");
-const GDRIVE_FOLDER_ID = "19-VriVzLqpCDSTPvIA0qYBtZZJGW2odB"; // Optional
+const GDRIVE_FOLDER_ID = "19-VriVzLqpCDSTPvIA0qYBtZZJGW2odB";
+const FILE_NAME = "albarq-backup.sql";
+/**
+ * pg_dump must be the same major version as the database server or newer
+ * (the server runs PostgreSQL 16). Set PG_DUMP_PATH when the default pg_dump is older,
+ * e.g. /opt/homebrew/opt/postgresql@16/bin/pg_dump on a Mac.
+ */
+const PG_DUMP = config_1.env.PG_DUMP_PATH || "pg_dump";
+// Big safety margin: a full dump over a slow connection can take well over an hour.
+const DUMP_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 // Ensure backup directory exists
 if (!fs.existsSync(BACKUP_DIR))
-    fs.mkdirSync(BACKUP_DIR);
-// ⏰ Run every day at 12:00 AM
-exports.automaticBackUpCronJob = cron.schedule("* * * * *", async () => {
-    logger_1.Logger.info("Running backup updates");
-    //   const date = new Date().toISOString().split("T")[0];
-    const fileName = `albarq-backup.sql`;
-    const filePath = path.join(BACKUP_DIR, fileName);
-    const dumpCommand = `PGPASSWORD=${config_1.env.DB_PASSWORD} pg_dump -h albarq-db-aug-31-backup-do-user-16243774-0.m.db.ondigitalocean.com -p 25060 -U ${config_1.env.DB_USER} -F p -d ${config_1.env.DB_NAME} -f "${filePath}"`;
-    (0, child_process_1.exec)(dumpCommand, { env: { ...process.env } }, async (error) => {
-        if (error) {
-            console.error("Backup failed:", error.message);
-            return;
-        }
-        console.log(`✅ Backup saved to ${filePath}`);
-        await uploadToDrive(filePath, fileName);
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+/** Read from DATABASE_URL, so the backup is always of the database the app uses. */
+const dbConnection = () => {
+    const url = new URL(config_1.env.DATABASE_URL);
+    return {
+        host: url.hostname,
+        port: url.port || "5432",
+        user: decodeURIComponent(url.username) || config_1.env.DB_USER,
+        password: decodeURIComponent(url.password) || config_1.env.DB_PASSWORD,
+        database: decodeURIComponent(url.pathname.replace(/^\//, "")) || config_1.env.DB_NAME,
+    };
+};
+/** Runs pg_dump into `filePath`. The password goes in the environment, never in the command or its errors. */
+const runPgDump = (filePath) => new Promise((resolve, reject) => {
+    const db = dbConnection();
+    const args = [
+        "-h",
+        db.host,
+        "-p",
+        db.port,
+        "-U",
+        db.user,
+        "-d",
+        db.database,
+        "-F",
+        "p",
+        "-f",
+        filePath,
+    ];
+    (0, child_process_1.execFile)(PG_DUMP, args, {
+        env: { ...process.env, PGPASSWORD: db.password, PGSSLMODE: "require" },
+        timeout: DUMP_TIMEOUT_MS,
+        maxBuffer: 10 * 1024 * 1024,
+    }, (error, _stdout, stderr) => {
+        if (!error)
+            return resolve();
+        const details = (stderr || error.message).trim();
+        const hint = details.includes("server version mismatch")
+            ? ` — install PostgreSQL 16 (or newer) client tools and point PG_DUMP_PATH to that pg_dump (now using "${PG_DUMP}")`
+            : "";
+        reject(new Error(`${details}${hint}`));
     });
 });
+let running = false;
+/** Dumps the database and uploads it to Google Drive. Never throws (it runs inside the API server). */
+const runBackup = async () => {
+    if (running) {
+        console.log("[backup] previous backup is still running, skipping this one");
+        return;
+    }
+    running = true;
+    const filePath = path.join(BACKUP_DIR, FILE_NAME);
+    // Dump to a temporary file first, so a failed dump never replaces the last good backup.
+    // One per process, so the dev server and a manual run can't write into the same file.
+    const partialPath = `${filePath}.${process.pid}.partial`;
+    try {
+        console.log("[backup] starting database backup");
+        await runPgDump(partialPath);
+        const { size } = fs.statSync(partialPath);
+        if (size === 0)
+            throw new Error("pg_dump created an empty file");
+        fs.renameSync(partialPath, filePath);
+        console.log(`✅ Backup saved to ${filePath} (${(size / 1024 / 1024).toFixed(1)} MB)`);
+        await uploadToDrive(filePath, FILE_NAME);
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("❌ Backup failed:", message);
+        logger_1.Logger.error(`[backup] failed: ${message}`);
+        fs.rmSync(partialPath, { force: true });
+    }
+    finally {
+        running = false;
+    }
+};
+exports.runBackup = runBackup;
+// ⏰ Every 8 hours, Baghdad time: 12:00 AM, 8:00 AM and 4:00 PM
+exports.automaticBackUpCronJob = cron.schedule("0 */8 * * *", () => {
+    void (0, exports.runBackup)();
+}, { scheduled: false, timezone: "Asia/Baghdad" });
 async function uploadToDrive(filePath, fileName) {
     const auth = new googleapis_1.google.auth.GoogleAuth({
         keyFile: CREDENTIALS_PATH,
         scopes: ["https://www.googleapis.com/auth/drive.file"],
     });
     const drive = googleapis_1.google.drive({ version: "v3", auth });
-    // Check if the file exists in the specified folder
+    // Same file in the same folder is updated (Drive keeps its earlier versions).
     const res = await drive.files.list({
-        q: `name = '${fileName}' and '${GDRIVE_FOLDER_ID}' in parents`,
+        q: `name = '${fileName}' and '${GDRIVE_FOLDER_ID}' in parents and trashed = false`,
         fields: "files(id, name)",
     });
-    let fileId;
-    if (res.data.files && res.data.files.length > 0) {
-        // File exists, get its ID
-        fileId = res.data.files[0].id;
-    }
+    const fileId = res.data.files?.[0]?.id;
     const media = {
         mimeType: "application/sql",
         body: fs.createReadStream(filePath),
     };
-    try {
-        let response;
-        if (fileId) {
-            // File exists, update it
-            response = await drive.files.update({
-                fileId: fileId,
-                requestBody: {
-                    name: fileName,
-                },
-                media,
-                addParents: GDRIVE_FOLDER_ID, // Use addParents for updating parents
-                fields: "id",
-            });
-            console.log("✅ File updated. File ID:", response.data.id);
-        }
-        else {
-            // File doesn't exist, create a new one
-            response = await drive.files.create({
-                requestBody: {
-                    name: fileName,
-                    parents: [GDRIVE_FOLDER_ID], // Correctly set parents here for new file
-                },
-                media,
-                fields: "id",
-            });
-            console.log("✅ File uploaded. File ID:", response.data.id);
-        }
+    if (fileId) {
+        const response = await drive.files.update({
+            fileId,
+            requestBody: { name: fileName },
+            media,
+            fields: "id",
+        });
+        console.log("✅ File updated on Google Drive. File ID:", response.data.id);
     }
-    catch (err) {
-        console.error("❌ Google Drive upload failed:", err);
+    else {
+        const response = await drive.files.create({
+            requestBody: {
+                name: fileName,
+                parents: [GDRIVE_FOLDER_ID],
+            },
+            media,
+            fields: "id",
+        });
+        console.log("✅ File uploaded to Google Drive. File ID:", response.data.id);
     }
+}
+// Manual run: `yarn backup:now` (or `node build/backup.js --now` on the server).
+if (require.main === module && process.argv.includes("--now")) {
+    void (0, exports.runBackup)().then(() => process.exit(0));
 }
 //# sourceMappingURL=backup.js.map

@@ -2,6 +2,8 @@ node_modules
 
 .env
 credentials.json
+# Database dumps (full customer data) must never be committed
+backups
 logs
 uploads
 storage

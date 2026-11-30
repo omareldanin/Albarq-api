@@ -15,7 +15,7 @@ const approveTransactions_job_1 = require("./cron-jobs/approveTransactions.job")
 const reconcileReportFlags_job_1 = require("./cron-jobs/reconcileReportFlags.job");
 const pruneNotifications_job_1 = require("./cron-jobs/pruneNotifications.job");
 const computeProfit_job_1 = require("./cron-jobs/computeProfit.job");
-// import {automaticBackUpCronJob} from "./backup";
+const backup_1 = require("./backup");
 const newServer = http_1.default.createServer(app_1.default);
 // Middlewares
 exports.io = new socket_io_1.Server(newServer, {
@@ -50,7 +50,7 @@ const server = newServer.listen(config_1.env.PORT, () => {
     automaticUpdatesCronJob_1.automaticUpdatesCronJob.start();
     (0, approveTransactions_job_1.startApproveTransactionsCron)();
     (0, reconcileReportFlags_job_1.startReconcileReportFlagsCron)();
-    // automaticBackUpCronJob.start();
+    backup_1.automaticBackUpCronJob.start();
 });
 process.on("uncaughtException", (err) => {
     // console.log("UNCAUGHT EXCEPTION! 💥 Shutting down...");

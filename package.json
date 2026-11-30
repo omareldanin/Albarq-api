@@ -16,6 +16,7 @@
     "build": "npm run prisma:generate && npm run prisma:deploy && npm run swagger:autogen && npm run clean && tsc && npm run copy:static",
     "esbuild": "npx esbuild src/server.ts --bundle --minify --platform=node --packages=external --outfile=build/server.js",
     "start": "node build/server.js",
+    "backup:now": "ts-node src/backup.ts --now",
     "clean": "rimraf build",
     "docker:build": "docker build -t albarq-api .",
     "docker:run": "docker run --env-file .env -p 3000:3000 --name albarq-api -d albarq-api",
