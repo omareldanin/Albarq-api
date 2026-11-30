@@ -143,6 +143,7 @@ export async function sendStatusUpdateToJenni(
       },
     ],
   };
+  console.log("payload", payload);
 
   const post = async (bearer: string) => {
     const {gotScraping} = await import("got-scraping");
@@ -154,6 +155,7 @@ export async function sendStatusUpdateToJenni(
         "Content-Type": "application/json",
       },
     });
+    console.log(body);
 
     return body;
   };

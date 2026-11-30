@@ -64,6 +64,7 @@ async function sendStatusUpdateToJenni(shipmentId, url, actionCode, details = {}
             },
         ],
     };
+    console.log("payload", payload);
     const post = async (bearer) => {
         const { gotScraping } = await import("got-scraping");
         const { body } = await gotScraping.post(`${url}/v2/push/update-status`, {
@@ -74,6 +75,7 @@ async function sendStatusUpdateToJenni(shipmentId, url, actionCode, details = {}
                 "Content-Type": "application/json",
             },
         });
+        console.log(body);
         return body;
     };
     try {
