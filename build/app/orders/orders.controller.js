@@ -370,7 +370,7 @@ class OrdersController {
         }
         const pageNumber = page ? +page : 1;
         const pageSize = size ? +size : 10;
-        const resolvedRepositoryId = getOutComing && to_repository_id
+        let resolvedRepositoryId = getOutComing && to_repository_id
             ? Number(to_repository_id)
             : getOutComing
                 ? undefined
@@ -403,9 +403,17 @@ class OrdersController {
         const resolvedStatus = status === "RETURNED"
             ? { in: ["RETURNED", "PARTIALLY_RETURNED", "REPLACED"] }
             : status;
-        const results = await db_1.prisma.order.findManyPaginated({
-            where: {
-                OR: forwarded_from_id
+        if (forOutPut === "true" && secondaryStatus === "SEND_TO_COMPANY") {
+            resolvedRepositoryId = undefined;
+        }
+        let where = {
+            OR: forOutPut === "true" && secondaryStatus === "SEND_TO_COMPANY"
+                ? [
+                    {
+                        forwardedFromId: loggedInUser.companyID,
+                    },
+                ]
+                : forwarded_from_id
                     ? [
                         {
                             companyId: loggedInUser.companyID,
@@ -418,40 +426,45 @@ class OrdersController {
                         {
                             companyId: loggedInUser.companyID,
                         },
+                        {
+                            forwardedFromId: loggedInUser.companyID,
+                        },
                     ],
-                deleted: false,
-                repositoryId: resolvedRepositoryId,
-                forwardedRepo: resolvedForwardedRepo,
-                secondaryStatus: secondaryStatus,
-                status: resolvedStatus,
-                storeId: store_id ? Number(store_id) : undefined,
-                clientId: client_id ? Number(client_id) : undefined,
-                client: resolvedClient,
-                governorate: governorate ? governorate : undefined,
-                forwardedBranchId: getIncoming && branchId ? +branchId : undefined,
-                branchId: resolvedBranchId,
-                CustomerOutput: forOutPut === "true" && store_id
+            deleted: false,
+            repositoryId: resolvedRepositoryId,
+            forwardedRepo: resolvedForwardedRepo,
+            secondaryStatus: secondaryStatus,
+            status: resolvedStatus,
+            storeId: store_id ? Number(store_id) : undefined,
+            clientId: client_id ? Number(client_id) : undefined,
+            client: resolvedClient,
+            governorate: governorate ? governorate : undefined,
+            forwardedBranchId: getIncoming && branchId ? +branchId : undefined,
+            branchId: resolvedBranchId,
+            CustomerOutput: forOutPut === "true" && store_id
+                ? {
+                    none: {
+                        repositoryId: resolvedRepositoryId,
+                        storeId: store_id ? Number(store_id) : undefined,
+                    },
+                }
+                : undefined,
+            repository: forChilds === "true"
+                ? {
+                    branch: {
+                        parentBranchId: loggedInUser.branchId,
+                    },
+                }
+                : forChilds === "false"
                     ? {
-                        none: {
-                            repositoryId: resolvedRepositoryId,
-                            storeId: store_id ? Number(store_id) : undefined,
+                        branch: {
+                            parentBranchId: { equals: null },
                         },
                     }
                     : undefined,
-                repository: forChilds === "true"
-                    ? {
-                        branch: {
-                            parentBranchId: loggedInUser.branchId,
-                        },
-                    }
-                    : forChilds === "false"
-                        ? {
-                            branch: {
-                                parentBranchId: { equals: null },
-                            },
-                        }
-                        : undefined,
-            },
+        };
+        const results = await db_1.prisma.order.findManyPaginated({
+            where,
             orderBy: {
                 updatedAt: "desc",
             },
