@@ -46,16 +46,48 @@ const toGB = (bytes: number) => `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 // Ensure backup directory exists
 if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, {recursive: true});
 
-/** Read from DATABASE_URL, so the backup is always of the database the app uses. */
-const dbConnection = () => {
-  const url = new URL(env.DATABASE_URL);
+/** DigitalOcean's connection pool (PgBouncer) port; the database itself listens on 25060. */
+const DO_POOL_PORT = "25061";
+const DO_DIRECT_PORT = "25060";
+
+const fromUrl = (raw: string) => {
+  const url = new URL(raw);
   return {
     host: url.hostname,
     port: url.port || "5432",
-    user: decodeURIComponent(url.username) || env.DB_USER,
-    password: decodeURIComponent(url.password) || env.DB_PASSWORD,
-    database:
-      decodeURIComponent(url.pathname.replace(/^\//, "")) || env.DB_NAME,
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: decodeURIComponent(url.pathname.replace(/^\//, "")),
+  };
+};
+
+/**
+ * Where pg_dump connects. pg_dump can't run through a connection pool (settings get lost
+ * between pooled connections, and the pool rejects some of them), so it always connects
+ * to the database directly:
+ * - BACKUP_DATABASE_URL, when set (DigitalOcean's "direct" connection string), or
+ * - DATABASE_URL, switched from the pool port to the direct port, with the real database
+ *   name and login from DB_NAME / DB_USER / DB_PASSWORD (a pool's URL has the pool name instead).
+ */
+const dbConnection = () => {
+  if (env.BACKUP_DATABASE_URL) return fromUrl(env.BACKUP_DATABASE_URL);
+
+  const db = fromUrl(env.DATABASE_URL);
+  if (db.port === DO_POOL_PORT) {
+    return {
+      host: db.host,
+      port: DO_DIRECT_PORT,
+      user: env.DB_USER,
+      password: env.DB_PASSWORD,
+      database: env.DB_NAME,
+    };
+  }
+  return {
+    host: db.host,
+    port: db.port,
+    user: db.user || env.DB_USER,
+    password: db.password || env.DB_PASSWORD,
+    database: db.database || env.DB_NAME,
   };
 };
 
@@ -105,12 +137,8 @@ const runPgDump = (filePath: string) =>
       PG_DUMP,
       args,
       {
-        env: {
-          ...process.env,
-          PGPASSWORD: db.password,
-          // A full dump of OrderTimeline runs for minutes: never apply a query time limit to it.
-          PGOPTIONS: "-c statement_timeout=0 -c idle_in_transaction_session_timeout=0",
-        },
+        // pg_dump turns query time limits off itself (that only works on a direct connection).
+        env: {...process.env, PGPASSWORD: db.password},
         timeout: DUMP_TIMEOUT_MS,
         maxBuffer: 20 * 1024 * 1024,
       },
@@ -190,7 +218,8 @@ export const runBackup = async () => {
     if (free !== null && free < MIN_FREE_BYTES) {
       throw new Error(`not enough free disk space to back up (${toGB(free)} free, need at least ${toGB(MIN_FREE_BYTES)})`);
     }
-    console.log("[backup] starting database backup");
+    const target = dbConnection();
+    console.log(`[backup] starting database backup of ${target.database} on ${target.host}:${target.port}`);
     const startedAt = Date.now();
     await runPgDump(partialPath);
 

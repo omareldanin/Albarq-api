@@ -29,6 +29,8 @@ const schema = zod_1.default.object({
     DO_SPACES_SECRET: zod_1.default.string().min(1),
     // Optional: full path to a pg_dump that matches the database server (PostgreSQL 16+).
     PG_DUMP_PATH: zod_1.default.string().optional(),
+    // Optional: direct (not pooled) connection string for backups.
+    BACKUP_DATABASE_URL: zod_1.default.string().url().optional(),
 });
 exports.env = schema.parse(process.env);
 //# sourceMappingURL=index.js.map

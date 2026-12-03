@@ -25,6 +25,8 @@ const schema = z.object({
   DO_SPACES_SECRET: z.string().min(1),
   // Optional: full path to a pg_dump that matches the database server (PostgreSQL 16+).
   PG_DUMP_PATH: z.string().optional(),
+  // Optional: direct (not pooled) connection string for backups.
+  BACKUP_DATABASE_URL: z.string().url().optional(),
 });
 
 export const env = schema.parse(process.env);
