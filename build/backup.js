@@ -45,7 +45,9 @@ const logger_1 = require("./lib/logger");
 const BACKUP_DIR = path.resolve(__dirname, "../backups");
 const CREDENTIALS_PATH = path.resolve(__dirname, "../credentials.json");
 const GDRIVE_FOLDER_ID = "19-VriVzLqpCDSTPvIA0qYBtZZJGW2odB";
-const FILE_NAME = "albarq-backup.sql";
+// gzip-compressed SQL: several times smaller on the server's disk and in Drive.
+// Restore with: gunzip -c albarq-backup.sql.gz | psql "<connection string>"
+const FILE_NAME = "albarq-backup.sql.gz";
 /**
  * pg_dump must be the same major version as the database server or newer
  * (the server runs PostgreSQL 16). Set PG_DUMP_PATH when the default pg_dump is older,
@@ -54,6 +56,26 @@ const FILE_NAME = "albarq-backup.sql";
 const PG_DUMP = config_1.env.PG_DUMP_PATH || "pg_dump";
 // Big safety margin: a full dump over a slow connection can take well over an hour.
 const DUMP_TIMEOUT_MS = 6 * 60 * 60 * 1000;
+/**
+ * Tables whose rows are left out of the backup (their structure is kept, so a restore
+ * creates them empty). MessageSeen points to Message, so it goes too, or restoring would fail.
+ */
+const SKIP_TABLE_DATA = ["Notification", "Message", "MessageSeen", "OrderTimeline", "UsersLoginHistory"];
+/** No new data for this long means the dump is stuck. */
+const STALL_MS = 10 * 60 * 1000;
+/** Never let a backup fill the API server's disk: stop below this much free space. */
+const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024;
+/** Free space where backups are written, or null if the platform can't tell. */
+const freeBytes = () => {
+    try {
+        const stats = fs.statfsSync(BACKUP_DIR);
+        return stats.bavail * stats.bsize;
+    }
+    catch {
+        return null;
+    }
+};
+const toGB = (bytes) => `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 // Ensure backup directory exists
 if (!fs.existsSync(BACKUP_DIR))
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -68,36 +90,111 @@ const dbConnection = () => {
         database: decodeURIComponent(url.pathname.replace(/^\//, "")) || config_1.env.DB_NAME,
     };
 };
-/** Runs pg_dump into `filePath`. The password goes in the environment, never in the command or its errors. */
+/** Quotes a value for a libpq connection string. */
+const conninfoValue = (value) => `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+/**
+ * Runs pg_dump into `filePath`. The password goes in the environment, never in the command or its errors.
+ * A dump that stops receiving data (dropped connection, laptop asleep) is stopped instead of hanging.
+ */
 const runPgDump = (filePath) => new Promise((resolve, reject) => {
     const db = dbConnection();
+    // TCP keepalives: a dead connection fails within ~90 seconds instead of hanging for hours.
+    const conninfo = Object.entries({
+        host: db.host,
+        port: db.port,
+        dbname: db.database,
+        user: db.user,
+        sslmode: "require",
+        connect_timeout: "30",
+        keepalives: "1",
+        keepalives_idle: "30",
+        keepalives_interval: "10",
+        keepalives_count: "6",
+    })
+        .map(([key, value]) => `${key}=${conninfoValue(value)}`)
+        .join(" ");
     const args = [
-        "-h",
-        db.host,
-        "-p",
-        db.port,
-        "-U",
-        db.user,
-        "-d",
-        db.database,
-        "-F",
-        "p",
-        "-f",
-        filePath,
+        `--dbname=${conninfo}`,
+        "--format=plain",
+        "--compress=6",
+        ...SKIP_TABLE_DATA.map((table) => `--exclude-table-data=public."${table}"`),
+        `--file=${filePath}`,
+        // Don't wait forever if a migration is holding a table lock.
+        "--lock-wait-timeout=60s",
+        // Progress lines on stderr: used to say which table it was on if it fails.
+        "--verbose",
     ];
-    (0, child_process_1.execFile)(PG_DUMP, args, {
-        env: { ...process.env, PGPASSWORD: db.password, PGSSLMODE: "require" },
+    const startedAt = Date.now();
+    let stalled = false;
+    let diskFull = false;
+    const child = (0, child_process_1.execFile)(PG_DUMP, args, {
+        env: {
+            ...process.env,
+            PGPASSWORD: db.password,
+            // A full dump of OrderTimeline runs for minutes: never apply a query time limit to it.
+            PGOPTIONS: "-c statement_timeout=0 -c idle_in_transaction_session_timeout=0",
+        },
         timeout: DUMP_TIMEOUT_MS,
-        maxBuffer: 10 * 1024 * 1024,
+        maxBuffer: 20 * 1024 * 1024,
     }, (error, _stdout, stderr) => {
+        clearInterval(watchdog);
         if (!error)
             return resolve();
-        const details = (stderr || error.message).trim();
-        const hint = details.includes("server version mismatch")
-            ? ` — install PostgreSQL 16 (or newer) client tools and point PG_DUMP_PATH to that pg_dump (now using "${PG_DUMP}")`
-            : "";
-        reject(new Error(`${details}${hint}`));
+        const minutes = Math.round((Date.now() - startedAt) / 60000);
+        const lines = String(stderr || "").split("\n").filter(Boolean);
+        // "detail:" lines carry the database server's actual reason.
+        const errors = lines.filter((line) => line.includes("error:") || line.includes("detail:"));
+        const lastTable = [...lines]
+            .reverse()
+            .map((line) => line.match(/dumping contents of table "([^"]+)"/)?.[1])
+            .find(Boolean);
+        let reason;
+        if (diskFull) {
+            const free = freeBytes();
+            reason = `stopped: the server's disk is almost full${free === null ? "" : ` (${toGB(free)} free)`}`;
+        }
+        else if (stalled) {
+            reason = `stopped: no data for ${STALL_MS / 60000} minutes (the connection probably dropped)`;
+        }
+        else if (error.killed) {
+            reason = `stopped: took longer than the ${DUMP_TIMEOUT_MS / 3600000}-hour limit`;
+        }
+        else if (error.code === "ENOENT") {
+            reason = `not found at "${PG_DUMP}" — install the PostgreSQL client tools or fix PG_DUMP_PATH`;
+        }
+        else {
+            reason = errors.join(" | ") || error.message;
+        }
+        if (reason.includes("server version mismatch")) {
+            reason += ` — install PostgreSQL 16 (or newer) client tools and point PG_DUMP_PATH to that pg_dump (now using "${PG_DUMP}")`;
+        }
+        reject(new Error(`pg_dump ${reason} after ${minutes} min${lastTable ? `, while dumping ${lastTable}` : ""}`));
     });
+    // Stop the dump if the file hasn't grown for STALL_MS.
+    let lastSize = -1;
+    let lastChange = Date.now();
+    const watchdog = setInterval(() => {
+        let size = 0;
+        try {
+            size = fs.statSync(filePath).size;
+        }
+        catch {
+            // not created yet
+        }
+        const free = freeBytes();
+        if (free !== null && free < MIN_FREE_BYTES / 2) {
+            diskFull = true;
+            child.kill("SIGTERM");
+        }
+        else if (size !== lastSize) {
+            lastSize = size;
+            lastChange = Date.now();
+        }
+        else if (Date.now() - lastChange > STALL_MS) {
+            stalled = true;
+            child.kill("SIGTERM");
+        }
+    }, 30 * 1000);
 });
 let running = false;
 /** Dumps the database and uploads it to Google Drive. Never throws (it runs inside the API server). */
@@ -112,17 +209,29 @@ const runBackup = async () => {
     // One per process, so the dev server and a manual run can't write into the same file.
     const partialPath = `${filePath}.${process.pid}.partial`;
     try {
+        const free = freeBytes();
+        if (free !== null && free < MIN_FREE_BYTES) {
+            throw new Error(`not enough free disk space to back up (${toGB(free)} free, need at least ${toGB(MIN_FREE_BYTES)})`);
+        }
         console.log("[backup] starting database backup");
+        const startedAt = Date.now();
         await runPgDump(partialPath);
         const { size } = fs.statSync(partialPath);
         if (size === 0)
             throw new Error("pg_dump created an empty file");
         fs.renameSync(partialPath, filePath);
-        console.log(`✅ Backup saved to ${filePath} (${(size / 1024 / 1024).toFixed(1)} MB)`);
+        console.log(`✅ Backup saved to ${filePath} (${(size / 1024 / 1024).toFixed(1)} MB in ${Math.round((Date.now() - startedAt) / 60000)} min)`);
         await uploadToDrive(filePath, FILE_NAME);
     }
     catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        let message = err instanceof Error ? err.message : String(err);
+        if (/storage quota/i.test(message)) {
+            message +=
+                " — the Google service account has no Drive storage (and old versions of the backup file count too). Upload into a Shared Drive folder, or empty the file's old versions in Drive.";
+        }
+        else if (/ENOENT.*credentials\.json/.test(message)) {
+            message += ` — put the Google service-account key at ${CREDENTIALS_PATH}`;
+        }
         console.error("❌ Backup failed:", message);
         logger_1.Logger.error(`[backup] failed: ${message}`);
         fs.rmSync(partialPath, { force: true });
@@ -149,7 +258,7 @@ async function uploadToDrive(filePath, fileName) {
     });
     const fileId = res.data.files?.[0]?.id;
     const media = {
-        mimeType: "application/sql",
+        mimeType: "application/gzip",
         body: fs.createReadStream(filePath),
     };
     if (fileId) {
