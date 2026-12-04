@@ -35,6 +35,9 @@
           {{/if}}
           <div class="rh-label">{{date reportData.createdAt}}</div>
         </div>
+        {{#if qrCode}}
+          <img class="rh-qr" src="{{qrCode}}" alt="رمز QR لرقم الكشف {{reportData.id}}" />
+        {{/if}}
       </div>
 
       <div class="rh-info">

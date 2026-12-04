@@ -12,6 +12,7 @@ const generatePDF_1 = require("../../..//lib/generatePDF");
 const logger_1 = require("../../../lib/logger");
 const uploadPdfToSpaces_1 = require("../../../lib/uploadPdfToSpaces");
 const db_1 = require("../../../database/db");
+const qrcode_1 = __importDefault(require("qrcode"));
 const generateReport = async (reportType, reportData, orders) => {
     const STATIC_DIR = process.env.NODE_ENV === "production"
         ? node_path_1.default.join(process.cwd(), "build/static")
@@ -41,7 +42,17 @@ const generateReport = async (reportType, reportData, orders) => {
         }
         const template = await promises_1.default.readFile(templatePath, "utf8");
         const css = await promises_1.default.readFile(node_path_1.default.join(STATIC_DIR, "styles/reportStyle.css"), "utf8");
-        const html = await (0, generateHTML_1.generateHTML)(template, { reportData, orders });
+        // Returned client reports get the same QR as the report receipt (the report number).
+        const qrCode = reportType === "CLIENT" &&
+            reportData?.clientReport?.secondaryType === "RETURNED" &&
+            reportData.id
+            ? await qrcode_1.default.toDataURL(String(reportData.id), {
+                margin: 2,
+                width: 256,
+                errorCorrectionLevel: "M",
+            })
+            : undefined;
+        const html = await (0, generateHTML_1.generateHTML)(template, { reportData, orders, qrCode });
         const pdf = await (0, generatePDF_1.generatePDF)(html, css);
         const pdfUrl = await (0, uploadPdfToSpaces_1.uploadPdfToSpaces)(pdf, reportData?.id);
         await db_1.prisma.report.update({

@@ -8,9 +8,26 @@ import {isAutherized} from "../../middlewares/isAutherized";
 import {isLoggedIn} from "../../middlewares/isLoggedIn";
 import {upload} from "../../middlewares/upload";
 import {EmployeesController} from "./employees.controller";
+import {getBranchAgentsClients, setAgentClients} from "./receivingAgentClients";
 
 const router = Router();
 const employeesController = new EmployeesController();
+
+// Receiving agents manager: link clients of his branch to the receiving agents of his branch.
+router
+  .route("/employees/receiving-agents/clients")
+  .get(
+    isLoggedIn,
+    isAutherized([EmployeeRole.RECEIVING_AGENTS_MANAGER]),
+    getBranchAgentsClients,
+  );
+router
+  .route("/employees/receiving-agents/:agentID/clients")
+  .put(
+    isLoggedIn,
+    isAutherized([EmployeeRole.RECEIVING_AGENTS_MANAGER]),
+    setAgentClients,
+  );
 
 router.route("/employees").post(
   isLoggedIn,

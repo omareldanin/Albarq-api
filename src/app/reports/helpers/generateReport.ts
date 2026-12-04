@@ -9,6 +9,7 @@ import type { reportReform } from "../reports.responses";
 import { uploadPdfToSpaces } from "../../../lib/uploadPdfToSpaces";
 import { prisma } from "../../../database/db";
 import { reportsOrderReform } from "../../orders/reportsOrders.response";
+import QRCode from "qrcode";
 
 export const generateReport = async (
   reportType: ReportType,
@@ -44,7 +45,19 @@ export const generateReport = async (
       "utf8",
     );
 
-    const html = await generateHTML(template, { reportData, orders });
+    // Returned client reports get the same QR as the report receipt (the report number).
+    const qrCode =
+      reportType === "CLIENT" &&
+      reportData?.clientReport?.secondaryType === "RETURNED" &&
+      reportData.id
+        ? await QRCode.toDataURL(String(reportData.id), {
+            margin: 2,
+            width: 256,
+            errorCorrectionLevel: "M",
+          })
+        : undefined;
+
+    const html = await generateHTML(template, { reportData, orders, qrCode });
 
     const pdf = await generatePDF(html, css);
 

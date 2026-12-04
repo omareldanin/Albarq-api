@@ -1373,6 +1373,8 @@ enum Permission {
   CREATE_EMPLOYEE_REPORT
   DELETE_EMPLOYEE_REPORT
   UPADE_DELIVERED_TO_PARTIAL
+  /// Albarq (company 16) only: may open the receipts bulk-create page.
+  CREATE_RECEIPTS
 }
 
 enum Governorate {

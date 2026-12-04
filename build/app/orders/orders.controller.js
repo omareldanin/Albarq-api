@@ -2548,6 +2548,11 @@ class OrdersController {
         sheet.column("F").width(25);
         sheet.cell("G1").value("رقم الطلب");
         sheet.column("G").width(25);
+        // Optional columns: leave empty for "غير معرف" and a quantity of 1.
+        sheet.cell("H1").value("اسم الزبون");
+        sheet.column("H").width(22);
+        sheet.cell("I1").value("الكمية");
+        sheet.column("I").width(10);
         // عمل Data Validation
         for (let row = 2; row <= 1000; row++) {
             // المحافظة
@@ -2572,6 +2577,29 @@ class OrdersController {
             // });
             // صيغة رقم للمبلغ
             sheet.cell(`E${row}`).style("numberFormat", "#,##0");
+            // اسم الزبون (اختياري)
+            sheet.cell(`H${row}`).dataValidation({
+                type: "textLength",
+                operator: "lessThanOrEqual",
+                formula1: "100",
+                allowBlank: true,
+                showInputMessage: true,
+                promptTitle: "اسم الزبون (اختياري)",
+                prompt: "اتركه فارغاً إذا كان غير معروف",
+            });
+            // الكمية (اختياري، الافتراضي 1)
+            sheet.cell(`I${row}`).dataValidation({
+                type: "whole",
+                operator: "greaterThanOrEqual",
+                formula1: "1",
+                allowBlank: true,
+                showInputMessage: true,
+                promptTitle: "الكمية (اختياري)",
+                prompt: "عدد صحيح، إذا تُرك فارغاً تكون الكمية 1",
+                showErrorMessage: true,
+                errorTitle: "كمية غير صحيحة",
+                error: "أدخل عدداً صحيحاً 1 أو أكثر",
+            });
         }
         // كتابة وإرسال الملف
         const buffer = await workbook.outputAsync();

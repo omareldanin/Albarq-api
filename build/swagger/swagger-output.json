@@ -152,6 +152,52 @@
                 }
             }
         },
+        "/api/v1/employees/receiving-agents/clients": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/api/v1/employees/receiving-agents/{agentID}/clients": {
+            "put": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "agentID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
         "/api/v1/employees": {
             "post": {
                 "tags": [
@@ -8729,7 +8775,8 @@
                                 "REACTIVE_EMPLOYEE",
                                 "CREATE_EMPLOYEE_REPORT",
                                 "DELETE_EMPLOYEE_REPORT",
-                                "UPADE_DELIVERED_TO_PARTIAL"
+                                "UPADE_DELIVERED_TO_PARTIAL",
+                                "CREATE_RECEIPTS"
                             ]
                         }
                     },
@@ -9153,7 +9200,8 @@
                                 "REACTIVE_EMPLOYEE",
                                 "CREATE_EMPLOYEE_REPORT",
                                 "DELETE_EMPLOYEE_REPORT",
-                                "UPADE_DELIVERED_TO_PARTIAL"
+                                "UPADE_DELIVERED_TO_PARTIAL",
+                                "CREATE_RECEIPTS"
                             ]
                         }
                     },

@@ -208,6 +208,7 @@ footer {
 .rh-title { flex: 1; text-align: center; font-size: 22px; font-weight: 800; color: var(--rh-color); }
 .rh-number { min-width: 200px; text-align: left; }
 .rh-number-value { font-size: 22px; font-weight: 800; color: var(--rh-color); line-height: 1.2; }
+.rh-qr { flex: 0 0 auto; width: 84px; height: 84px; display: block; }
 .rh-label { font-size: 11px; color: #6b7280; }
 .rh-value { font-size: 13px; font-weight: 700; color: #111827; }
 .rh-info { display: flex; gap: 10px; margin-top: 10px; }

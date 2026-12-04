@@ -9,8 +9,16 @@ const isAutherized_1 = require("../../middlewares/isAutherized");
 const isLoggedIn_1 = require("../../middlewares/isLoggedIn");
 const upload_1 = require("../../middlewares/upload");
 const employees_controller_1 = require("./employees.controller");
+const receivingAgentClients_1 = require("./receivingAgentClients");
 const router = (0, express_1.Router)();
 const employeesController = new employees_controller_1.EmployeesController();
+// Receiving agents manager: link clients of his branch to the receiving agents of his branch.
+router
+    .route("/employees/receiving-agents/clients")
+    .get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.RECEIVING_AGENTS_MANAGER]), receivingAgentClients_1.getBranchAgentsClients);
+router
+    .route("/employees/receiving-agents/:agentID/clients")
+    .put(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.RECEIVING_AGENTS_MANAGER]), receivingAgentClients_1.setAgentClients);
 router.route("/employees").post(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
     client_1.AdminRole.ADMIN,
     client_1.AdminRole.ADMIN_ASSISTANT,
