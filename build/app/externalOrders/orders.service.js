@@ -7,6 +7,7 @@ const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
 const governerates_1 = require("../../lib/governerates");
 const locations_repository_1 = require("../locations/locations.repository");
+const externalClient_1 = require("./externalClient");
 const ordersRepository = new orders_repository_1.OrdersRepository();
 const branchesRepository = new branches_repository_1.BranchesRepository();
 class OrdersService {
@@ -41,54 +42,11 @@ class OrdersService {
                 let clientId = 0;
                 let deliveryCost = 0;
                 let storeId = 0;
-                const checkClient = await db_1.prisma.client.findFirst({
-                    where: {
-                        companyId: data.loggedInUser.id,
-                        user: {
-                            name: order.clientName,
-                            phone: order.clientPhone,
-                        },
-                    },
+                clientId = await (0, externalClient_1.findOrCreateExternalClient)({
+                    companyId: data.loggedInUser.id,
+                    name: order.clientName,
+                    phone: order.clientPhone,
                 });
-                if (!checkClient) {
-                    const createdUser = await db_1.prisma.user.create({
-                        data: {
-                            name: order.clientName,
-                            username: order.clientPhone + order.receiptNumber,
-                            password: "00000000000",
-                            phone: order.clientPhone,
-                            fcm: "",
-                            avatar: "",
-                        },
-                        select: {
-                            id: true,
-                        },
-                    });
-                    const client = await db_1.prisma.client.create({
-                        data: {
-                            user: {
-                                connect: {
-                                    id: createdUser.id,
-                                },
-                            },
-                            company: {
-                                connect: {
-                                    id: data.loggedInUser.id,
-                                },
-                            },
-                            role: "CLIENT",
-                            token: "",
-                            showNumbers: false,
-                            showDeliveryNumber: false,
-                            isExternal: true,
-                            governoratesDeliveryCosts: [],
-                        },
-                    });
-                    clientId = client.id;
-                }
-                else {
-                    clientId = checkClient.id;
-                }
                 const checkStore = await db_1.prisma.store.findFirst({
                     where: {
                         name: order.storeName,
@@ -168,54 +126,11 @@ class OrdersService {
                 let clientId = 0;
                 let deliveryCost = 0;
                 let storeId = 0;
-                const checkClient = await db_1.prisma.client.findFirst({
-                    where: {
-                        companyId: data.loggedInUser.id,
-                        user: {
-                            name: order.sender_name || "",
-                            phone: order.sender_phone,
-                        },
-                    },
+                clientId = await (0, externalClient_1.findOrCreateExternalClient)({
+                    companyId: data.loggedInUser.id,
+                    name: order.sender_name || "",
+                    phone: order.sender_phone,
                 });
-                if (!checkClient) {
-                    const createdUser = await db_1.prisma.user.create({
-                        data: {
-                            name: order.sender_name || "",
-                            username: order.sender_phone,
-                            password: "00000000000",
-                            phone: order.sender_phone,
-                            fcm: "",
-                            avatar: "",
-                        },
-                        select: {
-                            id: true,
-                        },
-                    });
-                    const client = await db_1.prisma.client.create({
-                        data: {
-                            user: {
-                                connect: {
-                                    id: createdUser.id,
-                                },
-                            },
-                            company: {
-                                connect: {
-                                    id: data.loggedInUser.id,
-                                },
-                            },
-                            role: "CLIENT",
-                            token: "",
-                            showNumbers: false,
-                            showDeliveryNumber: false,
-                            isExternal: true,
-                            governoratesDeliveryCosts: [],
-                        },
-                    });
-                    clientId = client.id;
-                }
-                else {
-                    clientId = checkClient.id;
-                }
                 const checkStore = await db_1.prisma.store.findFirst({
                     where: {
                         name: order.sender_name || "",

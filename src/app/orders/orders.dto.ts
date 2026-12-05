@@ -105,6 +105,10 @@ export const OrderUpdateSchema = z
     governorate: GovernorateSchema,
     locationID: z.coerce.number(),
     storeID: z.coerce.number(),
+    /** عادي / استبدال (a label only: costs don't depend on it). */
+    deliveryType: z.nativeEnum(DeliveryType),
+    /** The client's own notes (create saves `notes` here; `notes` is the status note). */
+    clientNotes: z.string().max(500),
   })
   .partial();
 

@@ -10816,6 +10816,21 @@
                         "type": [
                             "number"
                         ]
+                    },
+                    "deliveryType": {
+                        "type": [
+                            "string"
+                        ],
+                        "enum": [
+                            "NORMAL",
+                            "REPLACEMENT"
+                        ]
+                    },
+                    "clientNotes": {
+                        "type": [
+                            "string"
+                        ],
+                        "maxLength": 500
                     }
                 }
             },

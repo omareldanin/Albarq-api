@@ -3452,6 +3452,8 @@ export class OrdersRepository {
           ? false
           : data.orderData.confirmed,
         details: data.orderData.details,
+        clientNotes: data.orderData.clientNotes,
+        deliveryType: data.orderData.deliveryType,
         receivedAt: data.orderData.received ? new Date() : undefined,
         deliveryDate: data.orderData.deliveryAgentID
           ? new Date()

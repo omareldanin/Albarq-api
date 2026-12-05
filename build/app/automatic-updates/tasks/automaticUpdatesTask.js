@@ -138,13 +138,13 @@ const automaticUpdatesTask = async () => {
                     order.client &&
                         (await (0, sendNotification_1.sendNotification)({
                             userID: order.client.id,
-                            title: "تم تغيير حالة الطلب",
+                            title: `تم تغيير حالة الطلب رقم ${order.id} إلى ${(0, localize_1.localizeOrderStatus)(automaticUpdate.newOrderStatus)}`,
                             content: `تم تغيير حالة الطلب رقم ${order.id} إلى ${(0, localize_1.localizeOrderStatus)(automaticUpdate.newOrderStatus)}`,
                         }));
                     order.deliveryAgent &&
                         (await (0, sendNotification_1.sendNotification)({
                             userID: order.deliveryAgent.id,
-                            title: "تم تغيير حالة الطلب",
+                            title: `تم تغيير حالة الطلب رقم ${order.id} إلى ${(0, localize_1.localizeOrderStatus)(automaticUpdate.newOrderStatus)}`,
                             content: `تم تغيير حالة الطلب رقم ${order.id} إلى ${(0, localize_1.localizeOrderStatus)(automaticUpdate.newOrderStatus)}`,
                         }));
                     logger_1.Logger.info(`Automatic update for order with ID: ${order.id} has been completed.`);

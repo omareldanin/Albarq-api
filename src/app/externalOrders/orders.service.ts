@@ -8,6 +8,7 @@ import {Governorate} from "@prisma/client";
 import {OrdersFiltersType} from "../orders/orders.dto";
 import {fromExternalCode} from "../../lib/governerates";
 import {governorateArabicNames} from "../locations/locations.repository";
+import {findOrCreateExternalClient} from "./externalClient";
 
 const ordersRepository = new OrdersRepository();
 const branchesRepository = new BranchesRepository();
@@ -50,55 +51,11 @@ export class OrdersService {
         let deliveryCost: number = 0;
         let storeId: number = 0;
 
-        const checkClient = await prisma.client.findFirst({
-          where: {
-            companyId: data.loggedInUser.id,
-            user: {
-              name: order.clientName,
-              phone: order.clientPhone,
-            },
-          },
+        clientId = await findOrCreateExternalClient({
+          companyId: data.loggedInUser.id,
+          name: order.clientName,
+          phone: order.clientPhone,
         });
-
-        if (!checkClient) {
-          const createdUser = await prisma.user.create({
-            data: {
-              name: order.clientName,
-              username: order.clientPhone + order.receiptNumber,
-              password: "00000000000",
-              phone: order.clientPhone,
-              fcm: "",
-              avatar: "",
-            },
-            select: {
-              id: true,
-            },
-          });
-
-          const client = await prisma.client.create({
-            data: {
-              user: {
-                connect: {
-                  id: createdUser.id,
-                },
-              },
-              company: {
-                connect: {
-                  id: data.loggedInUser.id,
-                },
-              },
-              role: "CLIENT",
-              token: "",
-              showNumbers: false,
-              showDeliveryNumber: false,
-              isExternal: true,
-              governoratesDeliveryCosts: [],
-            },
-          });
-          clientId = client.id;
-        } else {
-          clientId = checkClient.id;
-        }
 
         const checkStore = await prisma.store.findFirst({
           where: {
@@ -209,54 +166,11 @@ export class OrdersService {
         let deliveryCost: number = 0;
         let storeId: number = 0;
 
-        const checkClient = await prisma.client.findFirst({
-          where: {
-            companyId: data.loggedInUser.id,
-            user: {
-              name: order.sender_name || "",
-              phone: order.sender_phone,
-            },
-          },
+        clientId = await findOrCreateExternalClient({
+          companyId: data.loggedInUser.id,
+          name: order.sender_name || "",
+          phone: order.sender_phone,
         });
-
-        if (!checkClient) {
-          const createdUser = await prisma.user.create({
-            data: {
-              name: order.sender_name || "",
-              username: order.sender_phone,
-              password: "00000000000",
-              phone: order.sender_phone,
-              fcm: "",
-              avatar: "",
-            },
-            select: {
-              id: true,
-            },
-          });
-          const client = await prisma.client.create({
-            data: {
-              user: {
-                connect: {
-                  id: createdUser.id,
-                },
-              },
-              company: {
-                connect: {
-                  id: data.loggedInUser.id,
-                },
-              },
-              role: "CLIENT",
-              token: "",
-              showNumbers: false,
-              showDeliveryNumber: false,
-              isExternal: true,
-              governoratesDeliveryCosts: [],
-            },
-          });
-          clientId = client.id;
-        } else {
-          clientId = checkClient.id;
-        }
 
         const checkStore = await prisma.store.findFirst({
           where: {

@@ -79,6 +79,10 @@ exports.OrderUpdateSchema = zod_1.z
     governorate: governerates_1.GovernorateSchema,
     locationID: zod_1.z.coerce.number(),
     storeID: zod_1.z.coerce.number(),
+    /** عادي / استبدال (a label only: costs don't depend on it). */
+    deliveryType: zod_1.z.nativeEnum(client_1.DeliveryType),
+    /** The client's own notes (create saves `notes` here; `notes` is the status note). */
+    clientNotes: zod_1.z.string().max(500),
 })
     .partial();
 exports.OrderUpdateOpenAPISchema = (0, zod_openapi_1.generateSchema)(exports.OrderUpdateSchema);

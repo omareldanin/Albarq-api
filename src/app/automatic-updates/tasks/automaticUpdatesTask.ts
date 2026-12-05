@@ -153,7 +153,9 @@ export const automaticUpdatesTask = async () => {
           order.client &&
             (await sendNotification({
               userID: order.client.id,
-              title: "تم تغيير حالة الطلب",
+              title: `تم تغيير حالة الطلب رقم ${
+                order.id
+              } إلى ${localizeOrderStatus(automaticUpdate.newOrderStatus)}`,
               content: `تم تغيير حالة الطلب رقم ${
                 order.id
               } إلى ${localizeOrderStatus(automaticUpdate.newOrderStatus)}`,
@@ -162,7 +164,9 @@ export const automaticUpdatesTask = async () => {
           order.deliveryAgent &&
             (await sendNotification({
               userID: order.deliveryAgent.id,
-              title: "تم تغيير حالة الطلب",
+              title: `تم تغيير حالة الطلب رقم ${
+                order.id
+              } إلى ${localizeOrderStatus(automaticUpdate.newOrderStatus)}`,
               content: `تم تغيير حالة الطلب رقم ${
                 order.id
               } إلى ${localizeOrderStatus(automaticUpdate.newOrderStatus)}`,
