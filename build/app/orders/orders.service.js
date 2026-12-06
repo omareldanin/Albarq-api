@@ -315,6 +315,10 @@ class OrdersService {
             data.loggedInUser.role !== client_1.EmployeeRole.ACCOUNTANT &&
             data.loggedInUser.role !== client_1.EmployeeRole.RECEIVING_AGENT &&
             data.loggedInUser.role !== client_1.EmployeeRole.ACCOUNT_MANAGER &&
+            // A delivery agent's pickups («استلام شحنات») are his own orders but may
+            // belong to other branches: like receiving agents, no branch filter there.
+            !(data.loggedInUser.role === client_1.EmployeeRole.DELIVERY_AGENT &&
+                data.filters.status === "WITH_RECEIVING_AGENT") &&
             !data.filters.orderType &&
             !data.loggedInUser.mainRepository) {
             if (!data.loggedInUser.branchId) {
@@ -619,8 +623,13 @@ class OrdersService {
             !data.orderData.recipientAddress) {
             throw new AppError_1.AppError("لقد تم اضافه هذا الطلب مسبقا", 403);
         }
+        // Picking an order up from the client: receiving agents, and delivery
+        // agents who also collect orders (same «استلام شحنات» scan in the app).
+        const receivesFromClient = data.orderData.status === "WITH_RECEIVING_AGENT" &&
+            (data.loggedInUser.role === "RECEIVING_AGENT" ||
+                data.loggedInUser.role === "DELIVERY_AGENT");
         if (data.orderData.status === oldOrderData.status &&
-            data.loggedInUser.role === "RECEIVING_AGENT") {
+            (data.loggedInUser.role === "RECEIVING_AGENT" || receivesFromClient)) {
             throw new AppError_1.AppError("لقد تم اضافه هذا الطلب مسبقا", 403);
         }
         if (data.orderData.totalCost &&
@@ -629,8 +638,8 @@ class OrdersService {
             oldOrderData.status !== "REGISTERED") {
             throw new AppError_1.AppError("ليس لديك صلاحية تغيير مبلغ الوصل", 403);
         }
-        if (data.orderData.status === "WITH_RECEIVING_AGENT" &&
-            data.loggedInUser.role === "RECEIVING_AGENT") {
+        // The order is now with whoever picked it up
+        if (receivesFromClient) {
             data.orderData.deliveryAgentID = data.loggedInUser.id;
             data.orderData.secondaryStatus = "WITH_AGENT";
         }
@@ -792,7 +801,10 @@ class OrdersService {
                     newOrder.status !== "IN_MAIN_REPOSITORY") {
                     let message = "";
                     if (newOrder.status === "WITH_RECEIVING_AGENT") {
-                        message = "تم استلام الطلب من العميل بواسطه مندوب الاستلام";
+                        message =
+                            data.loggedInUser.role === "DELIVERY_AGENT"
+                                ? "تم استلام الطلب من العميل بواسطه مندوب التوصيل"
+                                : "تم استلام الطلب من العميل بواسطه مندوب الاستلام";
                     }
                     else if (data.orderData.status !== oldOrderData.status) {
                         message = `تم تغيير حالة الطلب من ${(0, localize_1.localizeOrderStatus)(oldOrderData.status)} إلى ${(0, localize_1.localizeOrderStatus)(newOrder.status)} ${newOrder.status === "PROCESSING" ||
@@ -1840,7 +1852,6 @@ class OrdersService {
             const ordersStatisticsByStatus = statistics.ordersStatisticsByStatus.filter((status) => status.status !== "REGISTERED" &&
                 status.status !== "IN_GOV_REPOSITORY" &&
                 status.status !== "IN_MAIN_REPOSITORY" &&
-                status.status !== "WITH_RECEIVING_AGENT" &&
                 status.status !== "READY_TO_SEND");
             return {
                 ...statistics,
@@ -2270,7 +2281,6 @@ class OrdersService {
             const ordersStatisticsByStatus = statistics.ordersStatisticsByStatus.filter((status) => status.status !== "REGISTERED" &&
                 status.status !== "IN_GOV_REPOSITORY" &&
                 status.status !== "IN_MAIN_REPOSITORY" &&
-                status.status !== "WITH_RECEIVING_AGENT" &&
                 status.status !== "READY_TO_SEND");
             return {
                 ...statistics,

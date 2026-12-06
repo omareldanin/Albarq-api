@@ -409,6 +409,12 @@ export class OrdersService {
       data.loggedInUser.role !== EmployeeRole.ACCOUNTANT &&
       data.loggedInUser.role !== EmployeeRole.RECEIVING_AGENT &&
       data.loggedInUser.role !== EmployeeRole.ACCOUNT_MANAGER &&
+      // A delivery agent's pickups («استلام شحنات») are his own orders but may
+      // belong to other branches: like receiving agents, no branch filter there.
+      !(
+        data.loggedInUser.role === EmployeeRole.DELIVERY_AGENT &&
+        data.filters.status === "WITH_RECEIVING_AGENT"
+      ) &&
       !data.filters.orderType &&
       !data.loggedInUser.mainRepository
     ) {
@@ -804,9 +810,16 @@ export class OrdersService {
       throw new AppError("لقد تم اضافه هذا الطلب مسبقا", 403);
     }
 
+    // Picking an order up from the client: receiving agents, and delivery
+    // agents who also collect orders (same «استلام شحنات» scan in the app).
+    const receivesFromClient =
+      data.orderData.status === "WITH_RECEIVING_AGENT" &&
+      (data.loggedInUser.role === "RECEIVING_AGENT" ||
+        data.loggedInUser.role === "DELIVERY_AGENT");
+
     if (
       data.orderData.status === oldOrderData.status &&
-      data.loggedInUser.role === "RECEIVING_AGENT"
+      (data.loggedInUser.role === "RECEIVING_AGENT" || receivesFromClient)
     ) {
       throw new AppError("لقد تم اضافه هذا الطلب مسبقا", 403);
     }
@@ -820,10 +833,8 @@ export class OrdersService {
       throw new AppError("ليس لديك صلاحية تغيير مبلغ الوصل", 403);
     }
 
-    if (
-      data.orderData.status === "WITH_RECEIVING_AGENT" &&
-      data.loggedInUser.role === "RECEIVING_AGENT"
-    ) {
+    // The order is now with whoever picked it up
+    if (receivesFromClient) {
       data.orderData.deliveryAgentID = data.loggedInUser.id;
       data.orderData.secondaryStatus = "WITH_AGENT";
     }
@@ -1058,7 +1069,10 @@ export class OrdersService {
         ) {
           let message = "";
           if (newOrder.status === "WITH_RECEIVING_AGENT") {
-            message = "تم استلام الطلب من العميل بواسطه مندوب الاستلام";
+            message =
+              data.loggedInUser.role === "DELIVERY_AGENT"
+                ? "تم استلام الطلب من العميل بواسطه مندوب التوصيل"
+                : "تم استلام الطلب من العميل بواسطه مندوب الاستلام";
           } else if (data.orderData.status !== oldOrderData.status) {
             message = `تم تغيير حالة الطلب من ${localizeOrderStatus(
               oldOrderData.status,
@@ -2350,7 +2364,6 @@ export class OrdersService {
             status.status !== "REGISTERED" &&
             status.status !== "IN_GOV_REPOSITORY" &&
             status.status !== "IN_MAIN_REPOSITORY" &&
-            status.status !== "WITH_RECEIVING_AGENT" &&
             status.status !== "READY_TO_SEND",
         );
       return {
@@ -2898,7 +2911,6 @@ export class OrdersService {
             status.status !== "REGISTERED" &&
             status.status !== "IN_GOV_REPOSITORY" &&
             status.status !== "IN_MAIN_REPOSITORY" &&
-            status.status !== "WITH_RECEIVING_AGENT" &&
             status.status !== "READY_TO_SEND",
         );
       return {
