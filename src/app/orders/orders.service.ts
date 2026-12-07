@@ -833,7 +833,8 @@ export class OrdersService {
       throw new AppError("ليس لديك صلاحية تغيير مبلغ الوصل", 403);
     }
 
-    // The order is now with whoever picked it up
+    // The order is assigned to whoever scanned it (receiving agent as before;
+    // a delivery agent too, even when the client has its own receiving agent).
     if (receivesFromClient) {
       data.orderData.deliveryAgentID = data.loggedInUser.id;
       data.orderData.secondaryStatus = "WITH_AGENT";
