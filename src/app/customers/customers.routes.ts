@@ -19,7 +19,7 @@ router.get(
   /*
     #swagger.tags = ['Customers']
     #swagger.summary = 'Customer history by phone (used while adding an order)'
-    #swagger.description = 'stats: delivered / returned / in-progress counts and rates over all of the company\'s orders for this phone (counts only). lastOrder: recipient name and address from the caller\'s own orders (client: their orders; staff: the company), or null.'
+    #swagger.description = 'From the caller\'s own orders only (client and client assistants: that client\'s orders; company staff: the company). stats: delivered / returned / in-progress counts and rates for this phone. lastOrder: recipient name and address of the latest one, or null.'
     #swagger.parameters['phone'] = {in: 'query', required: true, type: 'string', example: '07721234567', description: 'Any format: 0772…, +964 772…, 00964…'}
   */
 );

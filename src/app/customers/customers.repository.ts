@@ -9,12 +9,26 @@ const RETURNED: OrderStatus[] = ["RETURNED", "PARTIALLY_RETURNED"];
 const percent = (part: number, total: number) =>
   total ? Math.round((part * 100) / total) : 0;
 
+const emptyLookup = (phone: string) => ({
+  phone,
+  stats: {
+    total: 0,
+    delivered: 0,
+    returned: 0,
+    inProgress: 0,
+    deliveredRate: 0,
+    returnedRate: 0,
+    lastOrderAt: null,
+  },
+  lastOrder: null,
+});
+
 export class CustomersRepository {
   /**
-   * Customer history for a phone number.
-   * - stats: every order in the user's company (counts only, no personal data)
-   * - lastOrder: name/address from the user's OWN orders only, so a client never
-   *   sees details another client entered.
+   * Customer history for a phone number, from the client's OWN orders only
+   * (stats and last order): a client and its assistants only see what this
+   * client sent before, never other clients' orders. Company staff look
+   * across their company.
    */
   async lookup(user: loggedInUserType, phone: string) {
     const phones = {hasSome: phoneVariants(phone)};
@@ -23,15 +37,20 @@ export class CustomersRepository {
       : {};
 
     let ownScope: Prisma.OrderWhereInput;
-    if (user.role === "CLIENT") ownScope = {clientId: user.id};
-    else if (user.role === "CLIENT_ASSISTANT")
-      ownScope = {clientId: user.clientId};
-    else ownScope = companyScope; // company staff see the company's orders
+    if (user.role === "CLIENT") {
+      ownScope = {...companyScope, clientId: user.id};
+    } else if (user.role === "CLIENT_ASSISTANT") {
+      // An assistant without a client has no orders to look in
+      if (!user.clientId) return emptyLookup(phone);
+      ownScope = {...companyScope, clientId: user.clientId};
+    } else {
+      ownScope = companyScope; // company staff see the company's orders
+    }
 
     const [byStatus, lastOrder] = await Promise.all([
       prisma.order.groupBy({
         by: ["status"],
-        where: {...companyScope, deleted: false, recipientPhones: phones},
+        where: {...ownScope, deleted: false, recipientPhones: phones},
         _count: {_all: true},
         _max: {createdAt: true},
       }),
