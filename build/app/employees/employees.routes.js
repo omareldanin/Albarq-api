@@ -10,6 +10,7 @@ const isLoggedIn_1 = require("../../middlewares/isLoggedIn");
 const upload_1 = require("../../middlewares/upload");
 const employees_controller_1 = require("./employees.controller");
 const receivingAgentClients_1 = require("./receivingAgentClients");
+const agentDailyLimit_1 = require("./agentDailyLimit");
 const router = (0, express_1.Router)();
 const employeesController = new employees_controller_1.EmployeesController();
 // Receiving agents manager: link clients of his branch to the receiving agents of his branch.
@@ -41,6 +42,9 @@ router.route("/employees").get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAut
     ...Object.values(client_1.EmployeeRole),
     ...Object.values(client_1.ClientRole),
 ]), employeesController.getAllEmployees);
+// Delivery agents' daily orders limit (0 = no limit)
+router.get("/employees/:employeeID/daily-orders", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([...Object.values(client_1.AdminRole), ...Object.values(client_1.EmployeeRole)]), agentDailyLimit_1.getAgentDailyOrders);
+router.patch("/employees/delivery-agents/daily-limit", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPANY_MANAGER]), agentDailyLimit_1.setAgentsDailyLimit);
 router.route("/employees/:employeeID").get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
     client_1.EmployeeRole.COMPANY_MANAGER,
     client_1.AdminRole.ADMIN,

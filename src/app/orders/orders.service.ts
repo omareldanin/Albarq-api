@@ -46,6 +46,10 @@ import {
   updateExternalOrderStatus,
 } from "../../lib/updateGeniStatus";
 import {notifyClientWebhook} from "../../lib/clientWebhook";
+import {
+  assertAgentCanTakeOrder,
+  withAgentLock,
+} from "./helpers/agentDailyLimit";
 
 import {
   getReceivingManagerStatistics,
@@ -881,7 +885,7 @@ export class OrdersService {
     }
 
     if (oldOrderData.deliveryAgent && data.orderData.deliveryAgentID) {
-      data.orderData.status = undefined;
+      // data.orderData.status = undefined;
       data.orderData.secondaryStatus = "WITH_AGENT";
     }
 
@@ -913,14 +917,29 @@ export class OrdersService {
       data.orderData.paidAmount = oldOrderData.paidAmount;
     }
 
-    const newOrder = await ordersRepository.updateOrder(
-      {
-        orderID: oldOrderData.id,
-        loggedInUser: data.loggedInUser,
-        orderData: data.orderData,
-      },
-      oldOrderData,
-    );
+    const saveOrder = () =>
+      ordersRepository.updateOrder(
+        {
+          orderID: oldOrderData.id,
+          loggedInUser: data.loggedInUser,
+          orderData: data.orderData,
+        },
+        oldOrderData,
+      );
+    // Delivery agents' daily limit: a new delivery assignment (not a pickup)
+    // is checked and saved one at a time per agent.
+    const newAgentID =
+      typeof data.orderData.deliveryAgentID === "number" &&
+      data.orderData.deliveryAgentID !== oldOrderData.deliveryAgent?.id &&
+      data.orderData.status !== "WITH_RECEIVING_AGENT"
+        ? data.orderData.deliveryAgentID
+        : undefined;
+    const newOrder = newAgentID
+      ? await withAgentLock(newAgentID, async () => {
+          await assertAgentCanTakeOrder(newAgentID);
+          return saveOrder();
+        })
+      : await saveOrder();
 
     if (!newOrder) {
       throw new AppError("فشل تحديث الطلب", 500);

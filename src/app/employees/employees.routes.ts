@@ -9,6 +9,7 @@ import {isLoggedIn} from "../../middlewares/isLoggedIn";
 import {upload} from "../../middlewares/upload";
 import {EmployeesController} from "./employees.controller";
 import {getBranchAgentsClients, setAgentClients} from "./receivingAgentClients";
+import {getAgentDailyOrders, setAgentsDailyLimit} from "./agentDailyLimit";
 
 const router = Router();
 const employeesController = new EmployeesController();
@@ -97,6 +98,29 @@ router.route("/employees").get(
             description: 'Employee EmployeeRoles (Comma Separated)',
             required: false
         }
+    */
+);
+
+// Delivery agents' daily orders limit (0 = no limit)
+router.get(
+  "/employees/:employeeID/daily-orders",
+  isLoggedIn,
+  isAutherized([...Object.values(AdminRole), ...Object.values(EmployeeRole)]),
+  getAgentDailyOrders,
+  /*
+        #swagger.tags = ['Employees Routes']
+        #swagger.description = 'A delivery agent\'s daily limit and the orders assigned to him today (resets at 12am Baghdad). limit 0 = no limit, remaining null.'
+    */
+);
+router.patch(
+  "/employees/delivery-agents/daily-limit",
+  isLoggedIn,
+  isAutherized([EmployeeRole.COMPANY_MANAGER]),
+  setAgentsDailyLimit,
+  /*
+        #swagger.tags = ['Employees Routes']
+        #swagger.description = 'Sets one daily orders limit for all the company\'s delivery agents, or one branch\'s (branchID). 0 = no limit.'
+        #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['limit'], properties: {limit: {type: 'integer', minimum: 0}, branchID: {type: 'integer'}}}}}}
     */
 );
 

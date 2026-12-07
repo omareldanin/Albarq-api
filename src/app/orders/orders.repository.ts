@@ -1552,66 +1552,70 @@ export class OrdersRepository {
               },
               {
                 OR:
-                  data.additionalWhere && data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER"
+                  data.additionalWhere &&
+                  data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER"
                     ? undefined
-                    : data.filters.orderType && data.filters.orderType !== "inside"
-                    ? []
-                    : data.filters.governorate &&
-                        data.filters.governorateReport === "false"
-                      ? [
-                          {
-                            branch: {
-                              governorate: data.filters.governorate,
-                            },
-                          },
-                        ]
-                      : data.loggedInUser?.role !== "DELIVERY_AGENT"
+                    : data.filters.orderType &&
+                        data.filters.orderType !== "inside"
+                      ? []
+                      : data.filters.governorate &&
+                          data.filters.governorateReport === "false"
                         ? [
                             {
-                              branch: data.filters.inquiryBranchesIDs
-                                ? {
-                                    id: {
-                                      in: data.filters.inquiryBranchesIDs,
-                                    },
-                                  }
-                                : {
-                                    id: data.filters.branchID,
-                                  },
-                            },
-                            {
-                              branch: data.filters.inquiryBranchesIDs
-                                ? {
-                                    parentBranchId: {
-                                      in: data.filters.inquiryBranchesIDs,
-                                    },
-                                  }
-                                : {
-                                    parentBranchId: data.filters.branchID,
-                                  },
-                            },
-                            {
-                              client:
-                                data.loggedInUser?.role !== "COMPANY_MANAGER" &&
-                                !data.loggedInUser?.mainRepository
-                                  ? {
-                                      branchId: data.loggedInUser?.branchId,
-                                    }
-                                  : undefined,
-                            },
-                            {
-                              client:
-                                data.loggedInUser?.role !== "COMPANY_MANAGER" &&
-                                !data.loggedInUser?.mainRepository
-                                  ? {
-                                      branch: {
-                                        parentBranchId:
-                                          data.loggedInUser?.branchId,
-                                      },
-                                    }
-                                  : undefined,
+                              branch: {
+                                governorate: data.filters.governorate,
+                              },
                             },
                           ]
-                        : undefined,
+                        : data.loggedInUser?.role !== "DELIVERY_AGENT"
+                          ? [
+                              {
+                                branch: data.filters.inquiryBranchesIDs
+                                  ? {
+                                      id: {
+                                        in: data.filters.inquiryBranchesIDs,
+                                      },
+                                    }
+                                  : {
+                                      id: data.filters.branchID,
+                                    },
+                              },
+                              {
+                                branch: data.filters.inquiryBranchesIDs
+                                  ? {
+                                      parentBranchId: {
+                                        in: data.filters.inquiryBranchesIDs,
+                                      },
+                                    }
+                                  : {
+                                      parentBranchId: data.filters.branchID,
+                                    },
+                              },
+                              {
+                                client:
+                                  data.loggedInUser?.role !==
+                                    "COMPANY_MANAGER" &&
+                                  !data.loggedInUser?.mainRepository
+                                    ? {
+                                        branchId: data.loggedInUser?.branchId,
+                                      }
+                                    : undefined,
+                              },
+                              {
+                                client:
+                                  data.loggedInUser?.role !==
+                                    "COMPANY_MANAGER" &&
+                                  !data.loggedInUser?.mainRepository
+                                    ? {
+                                        branch: {
+                                          parentBranchId:
+                                            data.loggedInUser?.branchId,
+                                        },
+                                      }
+                                    : undefined,
+                              },
+                            ]
+                          : undefined,
               },
               {
                 governorate:
@@ -1932,7 +1936,11 @@ export class OrdersRepository {
                                 },
                               },
                             ]
-                          : !(data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER" && data.additionalWhere) &&
+                          : !(
+                                data.loggedInUser?.role ===
+                                  "RECEIVING_AGENTS_MANAGER" &&
+                                data.additionalWhere
+                              ) &&
                               data.loggedInUser?.role !== "COMPANY_MANAGER" &&
                               data.loggedInUser?.role !== "CLIENT" &&
                               data.loggedInUser?.role !== "RECEIVING_AGENT" &&
@@ -3514,6 +3522,17 @@ export class OrdersRepository {
                     id: data.orderData.deliveryAgentID,
                   },
                 }
+              : undefined,
+        // Delivery agents' daily limit: when the current agent was assigned
+        // (a new delivery assignment, not a pickup from the client).
+        deliveryAgentAssignedAt:
+          data.orderData.deliveryAgentID === null
+            ? null
+            : data.orderData.deliveryAgentID !== undefined &&
+                data.orderData.deliveryAgentID !==
+                  orderData?.deliveryAgent?.id &&
+                data.orderData.status !== "WITH_RECEIVING_AGENT"
+              ? new Date()
               : undefined,
 
         repository: data.orderData.repositoryID

@@ -45,6 +45,8 @@ exports.EmployeeCreateSchema = zod_1.z.object({
     orderType: zod_1.z.string().optional(),
     companyID: zod_1.z.coerce.number().optional(),
     deliveryCost: zod_1.z.coerce.number().optional(),
+    /** Delivery agents: max orders assigned per day (0 = no limit). */
+    dailyOrdersLimit: zod_1.z.coerce.number().int().min(0).max(10000).optional(),
     inquiryBranchesIDs: zod_1.z
         .preprocess((val) => {
         if (typeof val === "string")

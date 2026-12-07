@@ -59,6 +59,9 @@ model Employee {
   permissions             Permission[]
   salary                  Float                            @default(0)
   deliveryCost            Float                            @default(0)
+  /// Delivery agents: most orders they can be assigned per day (resets at
+  /// 12am Baghdad). 0 = no limit.
+  dailyOrdersLimit        Int                              @default(0)
   role                    EmployeeRole
   branchId                Int?
   repositoryId            Int?
@@ -466,6 +469,8 @@ model Order {
   confirmed               Boolean          @default(false)
   clientId                Int
   deliveryAgentId         Int?
+  /// When the current delivery agent was assigned (daily limit counting).
+  deliveryAgentAssignedAt DateTime?
   oldDeliveryAgentId      Int?
   locationId              Int
   storeId                 Int
@@ -560,6 +565,7 @@ model Order {
   @@index([clientId, status, createdAt(sort: Desc)])
   @@index([deliveryAgentId, createdAt(sort: Desc)])
   @@index([deliveryAgentId, status, createdAt(sort: Desc)])
+  @@index([deliveryAgentId, deliveryAgentAssignedAt])
   @@index([forwardedFromId, status, deleted, createdAt(sort: Desc)])
   @@index([deliveryDate])
   @@index([updatedAt])

@@ -22,6 +22,7 @@ const locations_repository_1 = require("../locations/locations.repository");
 const axios_1 = __importDefault(require("axios"));
 const updateGeniStatus_1 = require("../../lib/updateGeniStatus");
 const clientWebhook_1 = require("../../lib/clientWebhook");
+const agentDailyLimit_1 = require("./helpers/agentDailyLimit");
 const receivingAgentManager_1 = require("./receivingAgentManager");
 const ordersRepository = new orders_repository_1.OrdersRepository();
 const employeesRepository = new employees_repository_1.EmployeesRepository();
@@ -676,7 +677,7 @@ class OrdersService {
             }
         }
         if (oldOrderData.deliveryAgent && data.orderData.deliveryAgentID) {
-            data.orderData.status = undefined;
+            // data.orderData.status = undefined;
             data.orderData.secondaryStatus = "WITH_AGENT";
         }
         if (data.loggedInUser.companyID !== oldOrderData.company.id &&
@@ -698,11 +699,24 @@ class OrdersService {
                 oldOrderData.hasMainReceivedReport)) {
             data.orderData.paidAmount = oldOrderData.paidAmount;
         }
-        const newOrder = await ordersRepository.updateOrder({
+        const saveOrder = () => ordersRepository.updateOrder({
             orderID: oldOrderData.id,
             loggedInUser: data.loggedInUser,
             orderData: data.orderData,
         }, oldOrderData);
+        // Delivery agents' daily limit: a new delivery assignment (not a pickup)
+        // is checked and saved one at a time per agent.
+        const newAgentID = typeof data.orderData.deliveryAgentID === "number" &&
+            data.orderData.deliveryAgentID !== oldOrderData.deliveryAgent?.id &&
+            data.orderData.status !== "WITH_RECEIVING_AGENT"
+            ? data.orderData.deliveryAgentID
+            : undefined;
+        const newOrder = newAgentID
+            ? await (0, agentDailyLimit_1.withAgentLock)(newAgentID, async () => {
+                await (0, agentDailyLimit_1.assertAgentCanTakeOrder)(newAgentID);
+                return saveOrder();
+            })
+            : await saveOrder();
         if (!newOrder) {
             throw new AppError_1.AppError("فشل تحديث الطلب", 500);
         }

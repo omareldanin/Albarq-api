@@ -1267,9 +1267,11 @@ class OrdersRepository {
                         forwarded: data.filters.forwarded,
                     },
                     {
-                        OR: data.additionalWhere && data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER"
+                        OR: data.additionalWhere &&
+                            data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER"
                             ? undefined
-                            : data.filters.orderType && data.filters.orderType !== "inside"
+                            : data.filters.orderType &&
+                                data.filters.orderType !== "inside"
                                 ? []
                                 : data.filters.governorate &&
                                     data.filters.governorateReport === "false"
@@ -1305,7 +1307,8 @@ class OrdersRepository {
                                                     },
                                             },
                                             {
-                                                client: data.loggedInUser?.role !== "COMPANY_MANAGER" &&
+                                                client: data.loggedInUser?.role !==
+                                                    "COMPANY_MANAGER" &&
                                                     !data.loggedInUser?.mainRepository
                                                     ? {
                                                         branchId: data.loggedInUser?.branchId,
@@ -1313,7 +1316,8 @@ class OrdersRepository {
                                                     : undefined,
                                             },
                                             {
-                                                client: data.loggedInUser?.role !== "COMPANY_MANAGER" &&
+                                                client: data.loggedInUser?.role !==
+                                                    "COMPANY_MANAGER" &&
                                                     !data.loggedInUser?.mainRepository
                                                     ? {
                                                         branch: {
@@ -1635,7 +1639,9 @@ class OrdersRepository {
                                             },
                                         },
                                     ]
-                                    : !(data.loggedInUser?.role === "RECEIVING_AGENTS_MANAGER" && data.additionalWhere) &&
+                                    : !(data.loggedInUser?.role ===
+                                        "RECEIVING_AGENTS_MANAGER" &&
+                                        data.additionalWhere) &&
                                         data.loggedInUser?.role !== "COMPANY_MANAGER" &&
                                         data.loggedInUser?.role !== "CLIENT" &&
                                         data.loggedInUser?.role !== "RECEIVING_AGENT" &&
@@ -2960,6 +2966,16 @@ class OrdersRepository {
                                 id: data.orderData.deliveryAgentID,
                             },
                         }
+                        : undefined,
+                // Delivery agents' daily limit: when the current agent was assigned
+                // (a new delivery assignment, not a pickup from the client).
+                deliveryAgentAssignedAt: data.orderData.deliveryAgentID === null
+                    ? null
+                    : data.orderData.deliveryAgentID !== undefined &&
+                        data.orderData.deliveryAgentID !==
+                            orderData?.deliveryAgent?.id &&
+                        data.orderData.status !== "WITH_RECEIVING_AGENT"
+                        ? new Date()
                         : undefined,
                 repository: data.orderData.repositoryID
                     ? {

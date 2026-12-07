@@ -282,6 +282,80 @@
                 }
             }
         },
+        "/api/v1/employees/{employeeID}/daily-orders": {
+            "get": {
+                "tags": [
+                    "Employees Routes"
+                ],
+                "description": "A delivery agent\\'s daily limit and the orders assigned to him today (resets at 12am Baghdad). limit 0 = no limit, remaining null.",
+                "parameters": [
+                    {
+                        "name": "employeeID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/api/v1/employees/delivery-agents/daily-limit": {
+            "patch": {
+                "tags": [
+                    "Employees Routes"
+                ],
+                "description": "Sets one daily orders limit for all the company\\'s delivery agents, or one branch\\'s (branchID). 0 = no limit.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "limit"
+                                ],
+                                "properties": {
+                                    "limit": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "branchID": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/employees/{employeeID}": {
             "get": {
                 "tags": [
@@ -8841,6 +8915,13 @@
                             "number"
                         ]
                     },
+                    "dailyOrdersLimit": {
+                        "type": [
+                            "integer"
+                        ],
+                        "minimum": 0,
+                        "maximum": 10000
+                    },
                     "inquiryBranchesIDs": {
                         "type": [
                             "array"
@@ -9265,6 +9346,13 @@
                         "type": [
                             "number"
                         ]
+                    },
+                    "dailyOrdersLimit": {
+                        "type": [
+                            "integer"
+                        ],
+                        "minimum": 0,
+                        "maximum": 10000
                     },
                     "inquiryBranchesIDs": {
                         "type": [

@@ -53,6 +53,8 @@ export const EmployeeCreateSchema = z.object({
   orderType: z.string().optional(),
   companyID: z.coerce.number().optional(),
   deliveryCost: z.coerce.number().optional(),
+  /** Delivery agents: max orders assigned per day (0 = no limit). */
+  dailyOrdersLimit: z.coerce.number().int().min(0).max(10000).optional(),
   inquiryBranchesIDs: z
     .preprocess((val) => {
       if (typeof val === "string") return JSON.parse(val);
