@@ -285,6 +285,16 @@ export class EmployeeWalletsController {
   getOwnReports = this.listReports(true);
   getReports = this.listReports(false);
 
+  cancelOwnTransaction = catchAsync(async (req, res) => {
+    const {walletID, transactionID} = WalletReportParamsSchema.parse(req.params);
+    const data = await repository.cancelOwnTransaction(
+      res.locals.user as loggedInUserType,
+      walletID,
+      transactionID,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
   settleOwnReport = catchAsync(async (req, res) => {
     const {walletID, transactionID} = WalletReportParamsSchema.parse(
       req.params,

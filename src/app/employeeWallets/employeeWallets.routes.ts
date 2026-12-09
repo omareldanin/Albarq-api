@@ -196,9 +196,16 @@ router.post(
     upload.none(),
     controller.createOwnTransaction
     /* #swagger.tags = ['Employee Wallets']
-       #swagger.description = 'Record an unapproved DEPOSIT/WITHDRAW in the authenticated employee wallet (no target; balances unchanged). TO_BRANCH/FROM_BRANCH (targetBranchId) and TO_CLIENT/FROM_CLIENT (targetClientId) are payouts/receipts: same as POST .../branch-loans and .../client-loans (balance changes, deducted from reports), responding with {entry, wallet}.'
+       #swagger.description = 'DEPOSIT/WITHDRAW in the authenticated employee wallet (no target): the available balance goes up / down at once (WITHDRAW also counts as spent; refused when the balance is not enough). TO_BRANCH/FROM_BRANCH (targetBranchId) and TO_CLIENT/FROM_CLIENT (targetClientId) are payouts/receipts: same as POST .../branch-loans and .../client-loans (balance changes, deducted from reports), responding with {entry, wallet}.'
        #swagger.requestBody = {required: true, content: {'application/json': {schema: {$ref: '#/components/schemas/EmployeeWalletTransactionCreateSchema'}}}}
        #swagger.responses[201] = {description: 'Wallet transaction created'} */
+);
+
+// The owner cancels a إيداع / سحب entry; the balance is reversed.
+router.delete(
+    "/employee-wallets/mine/:walletID/transactions/:transactionID",
+    isLoggedIn,
+    controller.cancelOwnTransaction
 );
 
 // Personal access is scoped to the authenticated employee in the repository.

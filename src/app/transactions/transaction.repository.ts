@@ -93,14 +93,11 @@ const assertNotWalletEntry = async (transactionID: number) => {
       branchLoan: {select: {id: true}},
     },
   });
-  // Top-up/reset entries, reports transferred to a wallet (settled only by the wallet's owner),
-  // and client loans / amounts received in a wallet (cancelled only by its owner).
-  if (
-    entry?.employeeWalletId &&
-    (!entry.forWallets || entry.reportId || entry.clientLoan || entry.branchLoan)
-  ) {
+  // Every wallet entry changes its balance (top-up/reset, reports transferred to it, loans and
+  // receipts with clients and branches, إيداع/سحب): only the wallet manages them.
+  if (entry?.employeeWalletId) {
     throw new AppError(
-      "هذه الحركة مرتبطة بقاصة موظف (شحن أو تصفير أو كشف محوّل أو صرف واستلام مع عميل أو فرع) ولا يمكن تعديلها أو حذفها أو اعتمادها من هنا",
+      "هذه الحركة مرتبطة بقاصة موظف وتؤثر على رصيدها، فلا يمكن تعديلها أو حذفها أو اعتمادها من هنا",
       400,
     );
   }

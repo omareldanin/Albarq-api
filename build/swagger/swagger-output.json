@@ -7832,7 +7832,7 @@
                 "tags": [
                     "Employee Wallets"
                 ],
-                "description": "Record an unapproved DEPOSIT/WITHDRAW in the authenticated employee wallet (no target; balances unchanged). TO_BRANCH/FROM_BRANCH (targetBranchId) and TO_CLIENT/FROM_CLIENT (targetClientId) are payouts/receipts: same as POST .../branch-loans and .../client-loans (balance changes, deducted from reports), responding with {entry, wallet}.",
+                "description": "DEPOSIT/WITHDRAW in the authenticated employee wallet (no target): the available balance goes up / down at once (WITHDRAW also counts as spent; refused when the balance is not enough). TO_BRANCH/FROM_BRANCH (targetBranchId) and TO_CLIENT/FROM_CLIENT (targetClientId) are payouts/receipts: same as POST .../branch-loans and .../client-loans (balance changes, deducted from reports), responding with {entry, wallet}.",
                 "parameters": [
                     {
                         "name": "walletID",
@@ -7946,6 +7946,41 @@
                         "in": "query",
                         "schema": {
                             "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/transactions/{transactionID}": {
+            "delete": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "transactionID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],

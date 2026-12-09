@@ -227,7 +227,14 @@ class EmployeeWalletsRepository {
                     if (!client)
                         throw new AppError_1.AppError("العميل المستهدف غير موجود في هذه الشركة", 400);
                 }
-                return tx.transaction.create({
+                // إيداع / سحب change the available balance at once (سحب also counts as spent).
+                // approved marks an entry whose amount is in the balances.
+                const deposit = data.type === "DEPOSIT";
+                const withdraw = data.type === "WITHDRAW";
+                if (withdraw && wallet.total < data.paidAmount) {
+                    throw new AppError_1.AppError(`الرصيد المتاح (${wallet.total.toLocaleString("en-US")}) لا يكفي للسحب (${data.paidAmount.toLocaleString("en-US")}). اطلب شحن المحفظة أولاً`, 400);
+                }
+                const created = await tx.transaction.create({
                     data: {
                         type: data.type,
                         for: data.for,
@@ -240,11 +247,23 @@ class EmployeeWalletsRepository {
                         employeeId: user.id,
                         createdById: user.id,
                         forWallets: true,
-                        approved: false,
+                        approved: deposit || withdraw,
                         approvedforMain: false,
                     },
                     select: walletTransactionSelect,
                 });
+                if (deposit || withdraw) {
+                    await tx.employeeWallet.update({
+                        where: { id: wallet.id },
+                        data: deposit
+                            ? { total: { increment: data.paidAmount } }
+                            : {
+                                total: { decrement: data.paidAmount },
+                                paid: { increment: data.paidAmount },
+                            },
+                    });
+                }
+                return created;
             }, { isolationLevel: client_1.Prisma.TransactionIsolationLevel.Serializable });
         }
         catch (error) {
@@ -253,6 +272,59 @@ class EmployeeWalletsRepository {
                 throw new AppError_1.AppError("تم تغيير بيانات المحفظة، يرجى التحديث والمحاولة مرة أخرى", 409);
             }
             throw error;
+        }
+    };
+    /**
+     * The owner cancels a إيداع / سحب entry, reversing it on the balance. Entries recorded
+     * before they changed the balance (approved false) are just removed.
+     */
+    cancelOwnTransaction = async (user, walletID, transactionID) => {
+        try {
+            return await db_1.prisma.$transaction(async (tx) => {
+                const wallet = await this.getOwnWallet(user, walletID, async (where) => tx.employeeWallet.findFirst({ where, select: employeeWallets_responses_1.employeeWalletSelect }));
+                const entry = await tx.transaction.findFirst({
+                    where: {
+                        id: transactionID,
+                        employeeWalletId: wallet.id,
+                        forWallets: true,
+                        deleted: false,
+                        reportId: null,
+                        clientLoan: { is: null },
+                        branchLoan: { is: null },
+                        type: { in: ["DEPOSIT", "WITHDRAW"] },
+                    },
+                    select: { id: true, type: true, paidAmount: true, approved: true },
+                });
+                if (!entry) {
+                    throw new AppError_1.AppError("الحركة غير موجودة، أو تُلغى من تبويبها (الكشوفات أو العملاء أو الفروع)", 404);
+                }
+                const deposit = entry.type === "DEPOSIT";
+                if (entry.approved && deposit && wallet.total < entry.paidAmount) {
+                    throw new AppError_1.AppError(`الرصيد المتاح (${wallet.total.toLocaleString("en-US")}) لا يكفي لإلغاء الإيداع (${entry.paidAmount.toLocaleString("en-US")})`, 400);
+                }
+                const removed = await tx.transaction.updateMany({
+                    where: { id: entry.id, deleted: false },
+                    data: { deleted: true },
+                });
+                if (removed.count !== 1)
+                    throw new AppError_1.AppError("تم تغيير الحركة، يرجى التحديث", 409);
+                const updated = entry.approved
+                    ? await tx.employeeWallet.update({
+                        where: { id: wallet.id },
+                        data: deposit
+                            ? { total: { decrement: entry.paidAmount } }
+                            : {
+                                total: { increment: entry.paidAmount },
+                                paid: Math.max(0, wallet.paid - entry.paidAmount),
+                            },
+                        select: employeeWallets_responses_1.employeeWalletSelect,
+                    })
+                    : wallet;
+                return { wallet: updated };
+            }, { isolationLevel: client_1.Prisma.TransactionIsolationLevel.Serializable });
+        }
+        catch (error) {
+            this.rethrowConflict(error);
         }
     };
     /** Two managers changing the same wallet at once: one of them gets a clear retry message. */

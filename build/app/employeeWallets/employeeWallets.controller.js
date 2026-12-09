@@ -142,6 +142,11 @@ class EmployeeWalletsController {
     });
     getOwnReports = this.listReports(true);
     getReports = this.listReports(false);
+    cancelOwnTransaction = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const { walletID, transactionID } = employeeWallets_dto_1.WalletReportParamsSchema.parse(req.params);
+        const data = await repository.cancelOwnTransaction(res.locals.user, walletID, transactionID);
+        res.status(200).json({ status: "success", data });
+    });
     settleOwnReport = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const { walletID, transactionID } = employeeWallets_dto_1.WalletReportParamsSchema.parse(req.params);
         const data = await repository.settleReportMovement(res.locals.user, walletID, transactionID);
