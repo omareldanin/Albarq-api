@@ -6,6 +6,7 @@ import type { ClientLoanCreateType, ClientLoansListType, ClientLoanUpdateType } 
 
 const loanSelect = {
     id: true,
+    kind: true,
     amount: true,
     note: true,
     createdAt: true,
@@ -15,13 +16,21 @@ const loanSelect = {
     client: { select: { id: true, user: { select: { name: true, phone: true } } } },
     createdBy: { select: { id: true, name: true } },
     deletedBy: { select: { id: true, name: true } },
-    transaction: { select: { id: true, approved: true } }
+    transaction: {
+        select: {
+            id: true,
+            approved: true,
+            // Set when paid out of / received into an employee wallet (القاصة).
+            employeeWallet: { select: { id: true, employee: { select: { user: { select: { name: true } } } } } }
+        }
+    }
 } satisfies Prisma.ClientLoanSelect;
 
 type LoanRow = Prisma.ClientLoanGetPayload<{ select: typeof loanSelect }>;
 
 const loanReform = (loan: LoanRow) => ({
     id: loan.id,
+    kind: loan.kind,
     amount: loan.amount,
     note: loan.note,
     createdAt: loan.createdAt,
@@ -33,7 +42,13 @@ const loanReform = (loan: LoanRow) => ({
     deletedAt: loan.deletedAt,
     deletedBy: loan.deletedBy,
     transactionId: loan.transaction.id,
-    approved: loan.transaction.approved
+    approved: loan.transaction.approved,
+    wallet: loan.transaction.employeeWallet
+        ? {
+              id: loan.transaction.employeeWallet.id,
+              employeeName: loan.transaction.employeeWallet.employee?.user.name ?? ""
+          }
+        : null
 });
 
 // A loan stays valid while it and its treasury transaction are not deleted.
@@ -118,16 +133,25 @@ export class ClientLoansRepository {
             where: { id: loanID, companyId, ...activeLoan },
             select: {
                 id: true,
+                kind: true,
                 amount: true,
                 note: true,
                 clientId: true,
                 reportId: true,
                 releasedReportId: true,
                 transactionId: true,
+                transaction: { select: { employeeWalletId: true } },
                 client: { select: { branchId: true, user: { select: { name: true } } } }
             }
         });
         if (!loan) throw new AppError("السلفة غير موجودة", 404);
+        // Wallet entries also moved the wallet's balance; only its owner cancels them there.
+        if (loan.transaction.employeeWalletId || loan.kind !== "LOAN") {
+            throw new AppError(
+                `هذه العملية من قاصة #${loan.transaction.employeeWalletId ?? "-"}، يلغيها صاحب القاصة من صفحة محفظتي`,
+                400
+            );
+        }
         if (user.role === "BRANCH_MANAGER" && loan.client.branchId !== user.branchId) {
             throw new AppError("هذا العميل ليس من فرعك", 403);
         }
@@ -189,6 +213,7 @@ export class ClientLoansRepository {
         if (filters.deleted) {
             const where: Prisma.ClientLoanWhereInput = {
                 companyId,
+                kind: filters.kind,
                 deleted: true,
                 clientId: filters.client_id,
                 ...branchScope
@@ -212,6 +237,7 @@ export class ClientLoansRepository {
         const base: Prisma.ClientLoanWhereInput = {
             ...activeLoan,
             companyId,
+            kind: filters.kind,
             clientId: filters.client_id,
             ...branchScope
         };
@@ -242,40 +268,52 @@ export class ClientLoansRepository {
         };
     };
 
-    /** The client's loans not deducted from a report yet. */
+    /**
+     * The client's open entries (not in a report yet): loans to deduct and amounts
+     * received from the client (credits) to add, in its next delivered report.
+     */
     getOpenLoans = async (clientId: number) => {
-        const loans = await prisma.clientLoan.findMany({
+        const entries = await prisma.clientLoan.findMany({
             where: { ...activeLoan, clientId, reportId: null },
-            select: { id: true, amount: true }
+            select: { id: true, kind: true, amount: true }
         });
-        return { ids: loans.map((loan) => loan.id), total: loans.reduce((sum, loan) => sum + loan.amount, 0) };
+        const sum = (kind: "LOAN" | "CREDIT") =>
+            entries.filter((entry) => entry.kind === kind).reduce((total, entry) => total + entry.amount, 0);
+        return { ids: entries.map((entry) => entry.id), loansTotal: sum("LOAN"), creditsTotal: sum("CREDIT") };
     };
 
-    /** Blocks a delivered report whose net cannot cover the client's open loans. */
-    assertLoansCovered = (loansTotal: number, clientNet: number) => {
-        if (loansTotal > 0 && loansTotal > clientNet) {
+    /** Blocks a delivered report whose net (plus the client's credits) cannot cover its open loans. */
+    assertLoansCovered = (open: { loansTotal: number; creditsTotal: number }, clientNet: number) => {
+        if (open.loansTotal > 0 && open.loansTotal > clientNet + open.creditsTotal) {
             throw new AppError(
-                `لا يمكن عمل كشف واصل لهذا العميل: سلفه المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي الكشف (${formatAmount(clientNet)})`,
+                `لا يمكن عمل كشف واصل لهذا العميل: سلفه المفتوحة (${formatAmount(open.loansTotal)}) أكبر من صافي الكشف (${formatAmount(clientNet)})${
+                    open.creditsTotal ? ` مع المبالغ المستلمة منه (${formatAmount(open.creditsTotal)})` : ""
+                }`,
                 400
             );
         }
     };
 
     /**
-     * Deducts these open loans on a delivered report and records the total on the report.
-     * Only loans still open are taken, so the same loan is never deducted twice.
+     * Takes these open entries into a delivered report: loans are deducted and credits added.
+     * Only entries still open are taken, so the same one is never counted twice.
      */
     settleLoans = async (loanIDs: number[], reportId: number) => {
-        if (loanIDs.length === 0) return 0;
+        if (loanIDs.length === 0) return { loans: 0, credits: 0 };
         return prisma.$transaction(async (tx) => {
             await tx.clientLoan.updateMany({
                 where: { id: { in: loanIDs }, reportId: null },
                 data: { reportId, settledAt: new Date(), releasedReportId: null }
             });
-            const settled = await tx.clientLoan.aggregate({ where: { reportId }, _sum: { amount: true } });
-            const total = settled._sum.amount ?? 0;
-            await tx.report.update({ where: { id: reportId }, data: { loansDeduction: total } });
-            return total;
+            const settled = await tx.clientLoan.groupBy({
+                by: ["kind"],
+                where: { reportId },
+                _sum: { amount: true }
+            });
+            const loans = settled.find((row) => row.kind === "LOAN")?._sum.amount ?? 0;
+            const credits = settled.find((row) => row.kind === "CREDIT")?._sum.amount ?? 0;
+            await tx.report.update({ where: { id: reportId }, data: { loansDeduction: loans, clientCredits: credits } });
+            return { loans, credits };
         });
     };
 }

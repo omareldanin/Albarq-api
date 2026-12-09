@@ -57,6 +57,16 @@
             <span>المبلغ المدفوع</span>
             <span>{{currency reportData.paidAmount}}</span>
           </div>
+          {{#if reportData.branchDeduction}}
+            <div class="rh-due-row">
+              <span>{{reportData.branchDeductionLabel}}</span>
+              <span>- {{currency reportData.branchDeduction}}</span>
+            </div>
+            <div class="rh-due-row rh-due-final">
+              <span>الصافي بعد الخصم</span>
+              <span>{{currency reportData.branchDue}}</span>
+            </div>
+          {{/if}}
         </div>
       </div>
     </header>
@@ -122,6 +132,14 @@
             <td style="font-weight: bold">إجمالي المبلغ المستحق :
               {{currency reportData.branchNet}}</td>
           </tr>
+          {{#if reportData.branchDeduction}}
+            <tr>
+              <td colspan="9" style="font-weight: bold">{{reportData.branchDeductionLabel}} :
+                - {{currency reportData.branchDeduction}}</td>
+              <td style="font-weight: bold">الصافي بعد الخصم :
+                {{currency reportData.branchDue}}</td>
+            </tr>
+          {{/if}}
         </table>
       </div>
     </main>

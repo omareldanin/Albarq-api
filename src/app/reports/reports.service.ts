@@ -1,4 +1,10 @@
 import {getReceivingManagerReports} from "../orders/receivingAgentManager";
+import {recordReportMovement, resolveReportWallet} from "../employeeWallets/walletReports";
+import {
+  assertBranchDeductionCovered,
+  getOpenBranchDeductions,
+  settleBranchDeductions,
+} from "../employeeWallets/walletBranchLoans";
 import {
   AdminRole,
   ClientRole,
@@ -32,14 +38,12 @@ import {prisma} from "../../database/db";
 import axios from "axios";
 import {generateBranchClientsReport} from "./helpers/generateBranchClientsReport";
 import {reportsOrderReform} from "../orders/reportsOrders.response";
-import {TransactionsRepository} from "../transactions/transaction.repository";
 import {ClientLoansRepository} from "../clientLoans/clientLoans.repository";
 import {reportReceiptScope} from "./helpers/reportReceiptScope";
 
 const reportsRepository = new ReportsRepository();
 const ordersRepository = new OrdersRepository();
 const employeesRepository = new EmployeesRepository();
-const transactionsRepository = new TransactionsRepository();
 const clientLoansRepository = new ClientLoansRepository();
 
 const receiptCollator = new Intl.Collator("en", {
@@ -161,6 +165,21 @@ export class ReportsService {
   }) {
     let orders: ReturnType<typeof reportsOrderReform>[];
     let ordersIDs: string[] = [];
+
+    // Optional wallet: checked before anything is created. Only reports that move money can use one.
+    const movesMoney =
+      data.reportData.type === ReportType.DELIVERY_AGENT ||
+      data.reportData.type === ReportType.BRANCH ||
+      data.reportData.type === ReportType.COMPANY ||
+      (data.reportData.type === ReportType.CLIENT &&
+        data.reportData.secondaryType === "DELIVERED");
+    if (data.reportData.walletID && !movesMoney) {
+      throw new AppError("لا يمكن تحويل هذا النوع من الكشوفات إلى قاصة", 400);
+    }
+    const reportWallet = await resolveReportWallet(
+      data.loggedInUser,
+      data.reportData.walletID,
+    );
 
     if (data.reportData.ordersIDs === "*") {
       orders = (
@@ -363,19 +382,32 @@ export class ReportsService {
       clientID = orders[0]?.client.id;
     }
 
-    // A delivered client report deducts all of the client's open loans (سلف),
-    // and cannot be made while they are more than its net.
+    // A delivered client report deducts all of the client's open loans (سلف) and adds
+    // the amounts received from it into wallets; it cannot be made while the loans are
+    // more than its net plus those amounts.
     const isDeliveredClientReport =
       data.reportData.type === ReportType.CLIENT &&
       data.reportData.secondaryType === "DELIVERED";
     const openLoans =
       isDeliveredClientReport && clientID
         ? await clientLoansRepository.getOpenLoans(clientID)
-        : {ids: [] as number[], total: 0};
+        : {ids: [] as number[], loansTotal: 0, creditsTotal: 0};
     clientLoansRepository.assertLoansCovered(
-      openLoans.total,
+      openLoans,
       reportMetaData.clientNet,
     );
+
+    // A branch report drawn by the main branch deducts the main-branch wallets' receipts from
+    // the branch (صادر) or payouts to it (وارد) made since its last report.
+    const openBranchDeductions =
+      data.reportData.type === ReportType.BRANCH
+        ? await getOpenBranchDeductions({
+            creatorBranchId: data.loggedInUser.branchId,
+            branchId: data.reportData.branchID,
+            orderType: data.ordersFilters.orderType,
+          })
+        : {ids: [] as number[], total: 0, kind: "TO_BRANCH" as const};
+    assertBranchDeductionCovered(openBranchDeductions, reportMetaData.branchNet);
 
     const report = await reportsRepository.createReport({
       loggedInUser: data.loggedInUser,
@@ -391,43 +423,54 @@ export class ReportsService {
       throw new AppError("حدث خطأ اثناء عمل الكشف", 500);
     }
 
-    const loansDeduction = await clientLoansRepository.settleLoans(
-      openLoans.ids,
+    const {loans: loansDeduction, credits: clientCredits} =
+      await clientLoansRepository.settleLoans(openLoans.ids, report.id);
+    const branchDeduction = await settleBranchDeductions(
+      openBranchDeductions.ids,
       report.id,
     );
+    const adjustmentsText = [
+      loansDeduction ? `خصم سلف ${loansDeduction}` : "",
+      clientCredits ? `إضافة مبالغ مستلمة ${clientCredits}` : "",
+    ]
+      .filter(Boolean)
+      .join(" و");
 
     const reportData = await reportsRepository.getReport({
       reportID: report.id,
     });
+    // What the client actually gets for a delivered client report.
+    const clientDue = (reportData?.clientNet || 0) - loansDeduction + clientCredits;
 
     if (
       data.reportData.type === ReportType.CLIENT &&
       data.reportData.secondaryType === "DELIVERED"
     ) {
-      await transactionsRepository.createTransaction({
+      await recordReportMovement(reportWallet, {
         companyID: reportData?.company.id!!,
         createdByID: reportData?.createdBy.id!!,
         data: {
           type: "WITHDRAW",
-          for: loansDeduction
-            ? `سحب كشف عميل رقم ${report.id} (بعد خصم سلف ${loansDeduction})`
+          for: adjustmentsText
+            ? `سحب كشف عميل رقم ${report.id} (بعد ${adjustmentsText})`
             : `سحب كشف عميل رقم ${report.id}`,
           reportID: report.id,
           branchID: reportData?.clientReport?.branch?.id,
-          // Loans were already paid out of the treasury when they were given.
-          paidAmount: (reportData?.clientNet || 0) - loansDeduction,
+          // Loans were already paid out (treasury or wallet) when they were given, and
+          // received amounts are owed back to the client.
+          paidAmount: clientDue,
           deliveryAgentNet: 0,
           forwardedBranchNet: 0,
           receivingBranchNet: 0,
           insideBranchNet: reportMetaData.insideBranchNet,
           branchNet: 0,
-          totalPaidAmount: (reportData?.clientNet || 0) - loansDeduction,
+          totalPaidAmount: clientDue,
           approved: false,
           clientNet: reportData?.clientNet || 0,
         },
       });
     } else if (data.reportData.type === ReportType.DELIVERY_AGENT) {
-      await transactionsRepository.createTransaction({
+      await recordReportMovement(reportWallet, {
         companyID: reportData?.company.id!!,
         createdByID: reportData?.createdBy.id!!,
         data: {
@@ -447,30 +490,42 @@ export class ReportsService {
         },
       });
     } else if (data.reportData.type === ReportType.BRANCH) {
-      await transactionsRepository.createTransaction({
+      // صادر («received»): the branch remits the collected money to the main branch.
+      const branchRemits = data.ordersFilters.orderType === "received";
+      const branchDue = (reportMetaData?.branchNet || 0) - branchDeduction;
+      await recordReportMovement(reportWallet, {
         companyID: reportData?.company.id!!,
         createdByID: reportData?.createdBy.id!!,
         data: {
-          type:
-            data.ordersFilters.orderType === "received"
+          // The treasury entry is booked in the other branch's treasury (it pays on صادر and
+          // receives on وارد); a wallet is on the main branch's side, so it is the opposite.
+          type: reportWallet
+            ? branchRemits
+              ? "DEPOSIT"
+              : "WITHDRAW"
+            : branchRemits
               ? "WITHDRAW"
               : "DEPOSIT",
-          for: `سحب كشف ${data.ordersFilters.orderType === "received" ? `بريد صادر إلي  ${reportData?.branchReport?.branch.name}` : `بريد وارد من  ${reportData?.branchReport?.branch.name}`} رقم ${report.id}`,
+          for: `سحب كشف ${branchRemits ? `بريد صادر إلي  ${reportData?.branchReport?.branch.name}` : `بريد وارد من  ${reportData?.branchReport?.branch.name}`} رقم ${report.id}${
+            branchDeduction
+              ? ` (بعد خصم ${branchRemits ? "مبالغ مستلمة من الفرع" : "مبالغ مصروفة للفرع"} ${branchDeduction})`
+              : ""
+          }`,
           reportID: report.id,
           branchID: reportData?.branchReport?.branch.id,
-          paidAmount: reportMetaData?.branchNet || 0,
+          paidAmount: branchDue,
           deliveryAgentNet: 0,
           forwardedBranchNet: reportMetaData.forwardedBranchNet,
           receivingBranchNet: reportMetaData.receivingBranchNet,
           insideBranchNet: 0,
           branchNet: 0,
-          totalPaidAmount: reportMetaData?.branchNet || 0,
+          totalPaidAmount: branchDue,
           approved: false,
           clientNet: 0,
         },
       });
     } else if (data.reportData.type === ReportType.COMPANY) {
-      await transactionsRepository.createTransaction({
+      await recordReportMovement(reportWallet, {
         companyID: reportData?.company.id!!,
         createdByID: reportData?.createdBy.id!!,
         data: {

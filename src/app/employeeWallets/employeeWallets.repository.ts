@@ -1,16 +1,20 @@
 import {EmployeeRole, Prisma} from "@prisma/client";
 import {prisma} from "../../database/db";
 import {AppError} from "../../lib/AppError";
+import {isAlbarqCompany} from "../../lib/albarqCompany";
 import type {loggedInUserType} from "../../types/user";
 import {transactionSelect} from "../transactions/transactions.responses";
 import type {
   EmployeeWalletCreateType,
   EmployeeWalletListType,
+  EmployeeWalletResetType,
   EmployeeWalletTargetsType,
+  EmployeeWalletTopUpType,
   EmployeeWalletTransactionCreateType,
   EmployeeWalletTransactionsExportType,
   EmployeeWalletTransactionsType,
   EmployeeWalletUpdateType,
+  WalletReportsListType,
 } from "./employeeWallets.dto";
 import {employeeWalletSelect} from "./employeeWallets.responses";
 
@@ -18,12 +22,90 @@ const walletTransactionSelect = {
   ...transactionSelect,
   employeeWalletId: true,
   approved: true,
+  // false = a top-up/reset entry that also moved money in the treasury
+  forWallets: true,
+  // set = a report transferred to this wallet
+  reportId: true,
+  // set = a loan paid to / an amount received from a client through this wallet
+  clientLoan: {select: {id: true, kind: true, reportId: true, deleted: true}},
+  branchLoan: {select: {id: true, kind: true, reportId: true, deleted: true}},
   branchId: true,
   targetBranchId: true,
   targetClientId: true,
   targetBranch: {select: {id: true, name: true}},
   targetClient: {select: {id: true, user: {select: {name: true}}}},
 } satisfies Prisma.TransactionSelect;
+
+/** A wallet's report movement, with what the wallet page shows about the report. */
+const walletReportMovementSelect = {
+  id: true,
+  type: true,
+  paidAmount: true,
+  approved: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: {select: {id: true, name: true}},
+  report: {
+    select: {
+      id: true,
+      type: true,
+      status: true,
+      createdAt: true,
+      clientReport: {
+        select: {
+          secondaryType: true,
+          client: {select: {user: {select: {name: true}}}},
+          store: {select: {name: true}},
+        },
+      },
+      branchReport: {select: {type: true, branch: {select: {name: true}}}},
+      companyReport: {select: {company: {select: {name: true}}}},
+      deliveryAgentReport: {select: {deliveryAgent: {select: {user: {select: {name: true}}}}}},
+      employeeReport: {select: {employee: {select: {user: {select: {name: true}}}}}},
+    },
+  },
+} satisfies Prisma.TransactionSelect;
+
+const reformReportMovement = (
+  row: Prisma.TransactionGetPayload<{select: typeof walletReportMovementSelect}>,
+) => {
+  const report = row.report;
+  const kind = (() => {
+    switch (report?.type) {
+      case "CLIENT":
+        return {label: "كشف عميل", name: report.clientReport?.client.user.name, extra: report.clientReport?.store?.name};
+      case "BRANCH":
+        return {
+          // «received» is البريد الصادر in the report screens.
+          label: report.branchReport?.type === "received" ? "كشف فرع صادر" : "كشف فرع وارد",
+          name: report.branchReport?.branch.name,
+        };
+      case "COMPANY":
+        return {label: "كشف شركة", name: report.companyReport?.company.name};
+      case "DELIVERY_AGENT":
+        return {label: "كشف مندوب", name: report.deliveryAgentReport?.deliveryAgent.user.name};
+      case "EMPLOYEE":
+        return {label: "كشف نسب موظف", name: report.employeeReport?.employee?.user.name};
+      default:
+        return {label: "كشف", name: undefined};
+    }
+  })();
+  return {
+    transactionId: row.id,
+    reportId: report?.id ?? null,
+    reportType: report?.type ?? null,
+    reportLabel: kind.label,
+    entityName: kind.name ?? "-",
+    store: "extra" in kind ? (kind.extra ?? null) : null,
+    direction: row.type === "WITHDRAW" ? "PAY_OUT" : "RECEIVE",
+    amount: row.paidAmount,
+    settled: row.approved,
+    settledAt: row.approved ? row.updatedAt : null,
+    createdAt: row.createdAt,
+    createdBy: row.createdBy,
+  };
+};
+
 
 export class EmployeeWalletsRepository {
   private scope(user: loggedInUserType, branchID?: number) {
@@ -32,7 +114,10 @@ export class EmployeeWalletsRepository {
       ![EmployeeRole.COMPANY_MANAGER, EmployeeRole.BRANCH_MANAGER].some(
         (role) => role === user.role,
       ) ||
-      (user.role === "COMPANY_MANAGER" && !user.showTreatury)
+      // Without showTreatury a company manager can't manage wallets, at Albarq only.
+      (user.role === "COMPANY_MANAGER" &&
+        !user.showTreatury &&
+        isAlbarqCompany(user.companyID))
     ) {
       throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
     }
@@ -73,7 +158,7 @@ export class EmployeeWalletsRepository {
       orderBy: {id: "desc"},
     });
 
-  private getOwnWallet = async (
+  getOwnWallet = async (
     user: loggedInUserType,
     walletID: number,
     findWallet: (
@@ -238,6 +323,139 @@ export class EmployeeWalletsRepository {
         );
       }
       throw error;
+    }
+  };
+
+  /** Two managers changing the same wallet at once: one of them gets a clear retry message. */
+  private rethrowConflict(error: unknown): never {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      throw new AppError(
+        "تم تغيير بيانات المحفظة، يرجى التحديث والمحاولة مرة أخرى",
+        409,
+      );
+    }
+    throw error;
+  }
+
+  private treasuryEntryText(
+    action: string,
+    wallet: {id: number; employee: {user: {name: string}} | null},
+    note?: string,
+  ) {
+    const who = wallet.employee?.user.name ?? "بدون موظف";
+    return `${action} ${who} (قاصة #${wallet.id})${note ? ` - ${note}` : ""}`;
+  }
+
+  /**
+   * Top up: the amount leaves the wallet's branch treasury (WITHDRAW) and is added
+   * to the wallet's available balance, in one transaction.
+   */
+  topUpWallet = async (
+    user: loggedInUserType,
+    walletID: number,
+    data: EmployeeWalletTopUpType,
+  ) => {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const wallet = await tx.employeeWallet.findFirst({
+            where: {id: walletID, ...this.scope(user)},
+            select: employeeWalletSelect,
+          });
+          if (!wallet) throw new AppError("محفظة الموظف غير موجودة", 404);
+          this.scope(user, wallet.branchId);
+
+          const treasuryEntry = await tx.transaction.create({
+            data: {
+              type: "WITHDRAW",
+              for: this.treasuryEntryText("شحن محفظة", wallet, data.note),
+              paidAmount: data.amount,
+              companyId: wallet.companyId,
+              branchId: wallet.branchId,
+              employeeId: wallet.employeeId,
+              employeeWalletId: wallet.id,
+              createdById: user.id,
+              // A treasury movement, approved through the treasury like any other entry.
+              forWallets: false,
+              approved: false,
+              approvedforMain: false,
+            },
+            select: {id: true},
+          });
+          const updated = await tx.employeeWallet.update({
+            where: {id: wallet.id},
+            data: {total: {increment: data.amount}},
+            select: employeeWalletSelect,
+          });
+          return {wallet: updated, treasuryTransactionId: treasuryEntry.id};
+        },
+        {isolationLevel: Prisma.TransactionIsolationLevel.Serializable},
+      );
+    } catch (error) {
+      this.rethrowConflict(error);
+    }
+  };
+
+  /**
+   * Reset: the available balance goes back to the wallet's branch treasury (DEPOSIT),
+   * and the available and spent balances start again from zero, in one transaction.
+   */
+  resetWallet = async (
+    user: loggedInUserType,
+    walletID: number,
+    data: EmployeeWalletResetType,
+  ) => {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const wallet = await tx.employeeWallet.findFirst({
+            where: {id: walletID, ...this.scope(user)},
+            select: employeeWalletSelect,
+          });
+          if (!wallet) throw new AppError("محفظة الموظف غير موجودة", 404);
+          this.scope(user, wallet.branchId);
+          if (wallet.total === 0 && wallet.paid === 0) {
+            throw new AppError("المحفظة مصفّرة بالفعل", 400);
+          }
+
+          let treasuryTransactionId: number | null = null;
+          if (wallet.total > 0) {
+            const treasuryEntry = await tx.transaction.create({
+              data: {
+                type: "DEPOSIT",
+                for: this.treasuryEntryText("تصفير محفظة", wallet, data.note),
+                paidAmount: wallet.total,
+                companyId: wallet.companyId,
+                branchId: wallet.branchId,
+                employeeId: wallet.employeeId,
+                employeeWalletId: wallet.id,
+                createdById: user.id,
+                forWallets: false,
+                approved: false,
+                approvedforMain: false,
+              },
+              select: {id: true},
+            });
+            treasuryTransactionId = treasuryEntry.id;
+          }
+          const updated = await tx.employeeWallet.update({
+            where: {id: wallet.id},
+            data: {total: 0, paid: 0},
+            select: employeeWalletSelect,
+          });
+          return {
+            wallet: updated,
+            movedToTreasury: Math.max(wallet.total, 0),
+            treasuryTransactionId,
+          };
+        },
+        {isolationLevel: Prisma.TransactionIsolationLevel.Serializable},
+      );
+    } catch (error) {
+      this.rethrowConflict(error);
     }
   };
 
@@ -463,5 +681,138 @@ export class EmployeeWalletsRepository {
       prisma.transaction.count({where}),
     ]);
     return {data, count, page, pagesCount: Math.ceil(count / size)};
+  };
+
+  // ---------------- Reports transferred to a wallet ----------------
+
+  /** The wallet: its owner's (personal) or, for managers, one in their scope. */
+  walletFor = async (user: loggedInUserType, walletID: number, personal: boolean) =>
+    personal ? this.getOwnWallet(user, walletID) : this.getWallet(user, walletID);
+
+  private reportMovementWhere = (walletID: number, status: WalletReportsListType["status"]) =>
+    ({
+      employeeWalletId: walletID,
+      forWallets: true,
+      reportId: {not: null},
+      deleted: false,
+      report: {is: {deleted: false}},
+      ...(status === "pending" ? {approved: false} : status === "settled" ? {approved: true} : {}),
+    }) satisfies Prisma.TransactionWhereInput;
+
+  listReportMovements = async (
+    user: loggedInUserType,
+    walletID: number,
+    filters: WalletReportsListType,
+    personal: boolean,
+  ) => {
+    const wallet = await this.walletFor(user, walletID, personal);
+    const {page, size, status} = filters;
+    const where = this.reportMovementWhere(wallet.id, status);
+    const [rows, count, pendingTotals] = await Promise.all([
+      prisma.transaction.findMany({
+        where,
+        orderBy: {id: "desc"},
+        skip: (page - 1) * size,
+        take: size,
+        select: walletReportMovementSelect,
+      }),
+      prisma.transaction.count({where}),
+      prisma.transaction.groupBy({
+        by: ["type"],
+        where: this.reportMovementWhere(wallet.id, "pending"),
+        _sum: {paidAmount: true},
+        _count: {id: true},
+      }),
+    ]);
+    return {
+      data: rows.map(reformReportMovement),
+      count,
+      page,
+      pagesCount: Math.ceil(count / size),
+      pending: {
+        toPayOut: pendingTotals.find((row) => row.type === "WITHDRAW")?._sum.paidAmount ?? 0,
+        toReceive: pendingTotals.find((row) => row.type === "DEPOSIT")?._sum.paidAmount ?? 0,
+        count: pendingTotals.reduce((sum, row) => sum + row._count.id, 0),
+      },
+    };
+  };
+
+  /**
+   * The wallet's owner pays out (صرف) or receives (استلام) a report transferred to it.
+   * Pay out: pending and available go down, spent goes up. Receive: pending down, available up.
+   */
+  settleReportMovement = async (user: loggedInUserType, walletID: number, transactionID: number) => {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const wallet = await this.getOwnWallet(user, walletID, async (where) =>
+            tx.employeeWallet.findFirst({where, select: employeeWalletSelect}),
+          );
+          const movement = await tx.transaction.findFirst({
+            where: {id: transactionID, ...this.reportMovementWhere(wallet.id, "all")},
+            select: {id: true, type: true, paidAmount: true, approved: true, reportId: true},
+          });
+          if (!movement?.reportId) throw new AppError("الكشف غير موجود في هذه القاصة", 404);
+          if (movement.approved) throw new AppError("تم صرف/استلام هذا الكشف بالفعل", 400);
+
+          const amount = movement.paidAmount;
+          const payOut = movement.type === "WITHDRAW";
+          if (payOut && wallet.total < amount) {
+            throw new AppError(
+              `الرصيد المتاح (${wallet.total.toLocaleString("en-US")}) لا يكفي لصرف الكشف (${amount.toLocaleString("en-US")}). اطلب شحن المحفظة أولاً`,
+              400,
+            );
+          }
+
+          // Only one settlement, even if the button is pressed twice.
+          const done = await tx.transaction.updateMany({
+            where: {id: movement.id, approved: false, deleted: false},
+            data: {approved: true},
+          });
+          if (done.count !== 1) throw new AppError("تم تغيير الكشف، يرجى التحديث", 409);
+
+          const updated = await tx.employeeWallet.update({
+            where: {id: wallet.id},
+            data: payOut
+              ? {pending: {decrement: amount}, total: {decrement: amount}, paid: {increment: amount}}
+              : {pending: {decrement: amount}, total: {increment: amount}},
+            select: employeeWalletSelect,
+          });
+          await tx.report.update({where: {id: movement.reportId}, data: {status: "PAID"}});
+          return {wallet: updated, transactionId: movement.id, reportId: movement.reportId};
+        },
+        {isolationLevel: Prisma.TransactionIsolationLevel.Serializable},
+      );
+    } catch (error) {
+      this.rethrowConflict(error);
+    }
+  };
+
+  /** A report transferred to the wallet, with what the receipt needs about its settlement. */
+  getReportMovement = async (
+    user: loggedInUserType,
+    walletID: number,
+    transactionID: number,
+    personal: boolean,
+  ) => {
+    const wallet = await this.walletFor(user, walletID, personal);
+    const movement = await prisma.transaction.findFirst({
+      where: {id: transactionID, ...this.reportMovementWhere(wallet.id, "all")},
+      select: {id: true, type: true, approved: true, reportId: true, updatedAt: true},
+    });
+    if (!movement?.reportId) throw new AppError("الكشف غير موجود في هذه القاصة", 404);
+    // The receipt confirms the payout/receipt, so it exists only after settlement.
+    if (!movement.approved) {
+      throw new AppError("يمكن طباعة الإيصال بعد صرف أو استلام الكشف فقط", 400);
+    }
+    return {
+      reportId: movement.reportId,
+      settlement: {
+        walletID: wallet.id,
+        employee: wallet.employee?.user.name ?? "-",
+        direction: movement.type === "WITHDRAW" ? ("PAY_OUT" as const) : ("RECEIVE" as const),
+        settledAt: movement.approved ? movement.updatedAt : null,
+      },
+    };
   };
 }

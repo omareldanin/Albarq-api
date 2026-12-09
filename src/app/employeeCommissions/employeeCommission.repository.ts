@@ -1,7 +1,7 @@
 import {prisma} from "../../database/db";
+import {recordReportMovement, resolveReportWallet} from "../employeeWallets/walletReports";
 import {AppError} from "../../lib/AppError";
 import {loggedInUserType} from "../../types/user";
-import {TransactionsRepository} from "../transactions/transaction.repository";
 import {EmployeeClientCommissionUpsertType} from "./employeeCommissions.dto";
 import {Prisma} from "@prisma/client";
 
@@ -16,7 +16,6 @@ type CommissionRow = {
   govTotal: number;
 };
 
-const transactionsRepository = new TransactionsRepository();
 
 export class EmployeeClientCommissionRepository {
   getEmployeeClients = async ({employeeID}: {employeeID: number}) => {
@@ -178,12 +177,16 @@ export class EmployeeClientCommissionRepository {
     startDate,
     endDate,
     loggedInUser,
+    walletID,
   }: {
     employeeID: number;
     startDate?: Date;
     endDate?: Date;
     loggedInUser: loggedInUserType;
+    /** Optional wallet (القاصة) that pays out the commission. */
+    walletID?: number;
   }) => {
+    const reportWallet = await resolveReportWallet(loggedInUser, walletID);
     const data = await this.calculateEmployeeCommission({
       employeeID,
       startDate,
@@ -260,7 +263,7 @@ export class EmployeeClientCommissionRepository {
     // Preserve the existing withdrawal call after the report transaction commits.
     // This is a separate database operation; see README for its existing failure behavior.
     if (createdReport) {
-      await transactionsRepository.createTransaction({
+      await recordReportMovement(reportWallet, {
         companyID: loggedInUser.companyID!!,
         createdByID: loggedInUser.id!!,
         data: {

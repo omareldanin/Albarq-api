@@ -1,4 +1,5 @@
 import {prisma} from "../../database/db";
+import {z} from "zod";
 import {catchAsync} from "../../lib/catchAsync";
 import {loggedInUserType} from "../../types/user";
 import {generateEmployeeReport} from "../reports/helpers/generateEmployeeReport";
@@ -58,11 +59,20 @@ export class EmployeeClientCommissionController {
       ? new Date(req.query.end_date as string)
       : undefined;
 
+    // Optional wallet (القاصة) that pays out the commission.
+    const walletID = z.coerce
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .parse(req.body?.walletID ?? req.query.wallet_id ?? undefined);
+
     const data = await repository.createReport({
       employeeID,
       startDate,
       endDate,
       loggedInUser,
+      walletID,
     });
 
     const report = await prisma.report.findUnique({

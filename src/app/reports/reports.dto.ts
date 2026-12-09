@@ -24,6 +24,8 @@ export const ReportDeliveryBodySchema = z.object({}).strict();
 
 export const ReportCreateBaseSchema = z.object({
   ordersIDs: z.array(z.coerce.string()).min(1).or(z.literal("*")),
+  // Optional employee wallet (القاصة) that pays out / receives this report's amount.
+  walletID: z.coerce.number().int().positive().optional(),
 });
 
 export const ReportCreateSchema = z

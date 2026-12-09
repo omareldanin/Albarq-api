@@ -50,6 +50,8 @@ export interface RequestPdfInput {
   orders: ReportOrder[];
   /** Open loans that the report would deduct (pending requests only). */
   loansTotal: number;
+  /** Open amounts received from the client that the report would add (pending requests only). */
+  creditsTotal: number;
 }
 
 /**
@@ -63,6 +65,7 @@ export const generateRequestReportPdf = async ({
   storeNames,
   orders,
   loansTotal,
+  creditsTotal,
 }: RequestPdfInput) => {
   const STATIC_DIR =
     process.env.NODE_ENV === "production"
@@ -95,6 +98,7 @@ export const generateRequestReportPdf = async ({
     }
   }
   const loansDeduction = loansTotal > 0 ? loansTotal : 0;
+  const clientCredits = creditsTotal > 0 ? creditsTotal : 0;
 
   const sorted = [...orders].sort((a, b) => {
     const receiptA = a.receiptNumber?.trim() ?? "";
@@ -126,7 +130,9 @@ export const generateRequestReportPdf = async ({
     otherTotal,
     clientNet,
     loansDeduction,
-    clientDue: clientNet - loansDeduction,
+    clientCredits,
+    clientDue: clientNet - loansDeduction + clientCredits,
+    hasDueAdjustments: loansDeduction > 0 || clientCredits > 0,
     draft: {
       requestId: request.id,
       receiveMethod: METHOD_LABEL[request.receiveMethod],

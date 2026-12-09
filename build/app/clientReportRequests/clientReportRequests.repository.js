@@ -44,6 +44,7 @@ const requestSelect = {
     ordersCount: true,
     clientNet: true,
     loansTotal: true,
+    creditsTotal: true,
     reviewedAt: true,
     rejectReason: true,
     reportIds: true,
@@ -60,7 +61,7 @@ const requestSelect = {
 };
 const requestReform = (request) => ({
     ...request,
-    due: request.clientNet - request.loansTotal,
+    due: request.clientNet - request.loansTotal + request.creditsTotal,
     client: {
         id: request.client.id,
         name: request.client.user.name,
@@ -167,7 +168,7 @@ class ClientReportRequestsRepository {
         const requestsOpen = clientBranch?.branch?.reportRequestsOpen ?? true;
         const ordersCount = orders._count.id;
         const clientNet = orders._sum.clientNet ?? 0;
-        const loansTotal = loans.total;
+        const { loansTotal, creditsTotal } = loans;
         // A request without a store (sent before stores were asked) covers all of them.
         const pendingFor = (id) => pendings.find((request) => !request.store || request.store.id === id);
         const pending = storeId !== undefined
@@ -188,8 +189,8 @@ class ClientReportRequestsRepository {
                         ? `يجب تأكيد استلام كشوفات الواصل السابقة أولاً (${unconfirmedReports})`
                         : ordersCount === 0
                             ? "لا توجد طلبات واصلة لعمل كشف حساب"
-                            : loansTotal > clientNet
-                                ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet)})`
+                            : loansTotal > clientNet + creditsTotal
+                                ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet + creditsTotal)})`
                                 : null;
         return {
             storeRequired,
@@ -208,7 +209,8 @@ class ClientReportRequestsRepository {
             totalCost: orders._sum.totalCost ?? 0,
             clientNet,
             loansTotal,
-            due: clientNet - loansTotal,
+            creditsTotal,
+            due: clientNet - loansTotal + creditsTotal,
             unconfirmedReports,
             pendingRequest: pending ? requestReform(pending) : null,
             pendingRequests: pendings.map(requestReform),
@@ -247,6 +249,7 @@ class ClientReportRequestsRepository {
                 ordersCount: orders.length,
                 clientNet,
                 loansTotal: preview.loansTotal,
+                creditsTotal: preview.creditsTotal,
                 orderIds: orders.map((order) => order.id),
             },
             select: requestSelect,
@@ -388,7 +391,7 @@ class ClientReportRequestsRepository {
             }),
             request.status === "PENDING"
                 ? clientLoansRepository.getOpenLoans(request.clientId)
-                : Promise.resolve({ total: 0 }),
+                : Promise.resolve({ loansTotal: 0, creditsTotal: 0 }),
         ]);
         return (0, requestReportPdf_1.generateRequestReportPdf)({
             request,
@@ -399,7 +402,8 @@ class ClientReportRequestsRepository {
             },
             storeNames: [...new Set(rows.map((row) => row.store.name))],
             orders: orders.filter((order) => Boolean(order)),
-            loansTotal: loans.total,
+            loansTotal: loans.loansTotal,
+            creditsTotal: loans.creditsTotal,
         });
     };
     /**

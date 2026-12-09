@@ -2,10 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EmployeeClientCommissionRepository = void 0;
 const db_1 = require("../../database/db");
+const walletReports_1 = require("../employeeWallets/walletReports");
 const AppError_1 = require("../../lib/AppError");
-const transaction_repository_1 = require("../transactions/transaction.repository");
 const client_1 = require("@prisma/client");
-const transactionsRepository = new transaction_repository_1.TransactionsRepository();
 class EmployeeClientCommissionRepository {
     getEmployeeClients = async ({ employeeID }) => {
         return db_1.prisma.employeeClientCommission.findMany({
@@ -123,7 +122,8 @@ class EmployeeClientCommissionRepository {
     `;
         return rows.map((r) => r.id);
     };
-    createReport = async ({ employeeID, startDate, endDate, loggedInUser, }) => {
+    createReport = async ({ employeeID, startDate, endDate, loggedInUser, walletID, }) => {
+        const reportWallet = await (0, walletReports_1.resolveReportWallet)(loggedInUser, walletID);
         const data = await this.calculateEmployeeCommission({
             employeeID,
             startDate,
@@ -186,7 +186,7 @@ class EmployeeClientCommissionRepository {
         // Preserve the existing withdrawal call after the report transaction commits.
         // This is a separate database operation; see README for its existing failure behavior.
         if (createdReport) {
-            await transactionsRepository.createTransaction({
+            await (0, walletReports_1.recordReportMovement)(reportWallet, {
                 companyID: loggedInUser.companyID,
                 createdByID: loggedInUser.id,
                 data: {

@@ -88,13 +88,21 @@
           <div class="rh-stat rh-due">
             <div class="rh-label">إجمالي المبلغ المستحق</div>
             <div class="rh-due-value">{{currency reportData.clientNet}}</div>
-            {{#if reportData.loansDeduction}}
-              <div class="rh-due-row">
-                <span>خصم السلف</span>
-                <span>- {{currency reportData.loansDeduction}}</span>
-              </div>
+            {{#if reportData.hasDueAdjustments}}
+              {{#if reportData.loansDeduction}}
+                <div class="rh-due-row">
+                  <span>خصم السلف</span>
+                  <span>- {{currency reportData.loansDeduction}}</span>
+                </div>
+              {{/if}}
+              {{#if reportData.clientCredits}}
+                <div class="rh-due-row">
+                  <span>مبالغ مستلمة من العميل</span>
+                  <span>+ {{currency reportData.clientCredits}}</span>
+                </div>
+              {{/if}}
               <div class="rh-due-row rh-due-final">
-                <span>الصافي بعد الخصم</span>
+                <span>الصافي المستحق</span>
                 <span>{{currency reportData.clientDue}}</span>
               </div>
             {{/if}}
@@ -162,16 +170,26 @@
                 }}</td>
             {{/if}}
           </tr>
-          {{#if reportData.loansDeduction}}
-            <tr>
-              <td colspan="7" style="font-weight: bold;width:50%">خصم السلف</td>
-              <td style="font-weight: bold">{{currency
-                  reportData.loansDeduction
-                }}</td>
-            </tr>
+          {{#if reportData.hasDueAdjustments}}
+            {{#if reportData.loansDeduction}}
+              <tr>
+                <td colspan="7" style="font-weight: bold;width:50%">خصم السلف</td>
+                <td style="font-weight: bold">- {{currency
+                    reportData.loansDeduction
+                  }}</td>
+              </tr>
+            {{/if}}
+            {{#if reportData.clientCredits}}
+              <tr>
+                <td colspan="7" style="font-weight: bold;width:50%">مبالغ مستلمة من العميل</td>
+                <td style="font-weight: bold">+ {{currency
+                    reportData.clientCredits
+                  }}</td>
+              </tr>
+            {{/if}}
             <tr>
               <td colspan="7" style="font-weight: bold;width:50%">صافي المبلغ
-                المستحق بعد خصم السلف
+                المستحق
               </td>
               <td style="font-weight: bold">{{currency
                   reportData.clientDue

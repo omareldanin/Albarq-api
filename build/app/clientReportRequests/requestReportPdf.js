@@ -34,7 +34,7 @@ const draftMessage = (request, storesCount) => {
  * طلب حساب preview: the delivered client report template filled with the request's
  * orders, marked as a draft. Nothing is saved or uploaded.
  */
-const generateRequestReportPdf = async ({ request, company, client, storeNames, orders, loansTotal, }) => {
+const generateRequestReportPdf = async ({ request, company, client, storeNames, orders, loansTotal, creditsTotal, }) => {
     const STATIC_DIR = process.env.NODE_ENV === "production"
         ? node_path_1.default.join(process.cwd(), "build/static")
         : node_path_1.default.join(process.cwd(), "src/static");
@@ -65,6 +65,7 @@ const generateRequestReportPdf = async ({ request, company, client, storeNames, 
         }
     }
     const loansDeduction = loansTotal > 0 ? loansTotal : 0;
+    const clientCredits = creditsTotal > 0 ? creditsTotal : 0;
     const sorted = [...orders].sort((a, b) => {
         const receiptA = a.receiptNumber?.trim() ?? "";
         const receiptB = b.receiptNumber?.trim() ?? "";
@@ -97,7 +98,9 @@ const generateRequestReportPdf = async ({ request, company, client, storeNames, 
         otherTotal,
         clientNet,
         loansDeduction,
-        clientDue: clientNet - loansDeduction,
+        clientCredits,
+        clientDue: clientNet - loansDeduction + clientCredits,
+        hasDueAdjustments: loansDeduction > 0 || clientCredits > 0,
         draft: {
             requestId: request.id,
             receiveMethod: METHOD_LABEL[request.receiveMethod],

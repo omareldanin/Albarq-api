@@ -72,6 +72,10 @@
             <tr><th>المتجر:</th><td>{{store}}</td></tr>
           {{/if}}
           <tr><th>ساحب الكشف:</th><td>{{createdBy}}</td></tr>
+          {{#if walletSettlement}}
+            <tr><th>القاصة:</th><td><bdi dir="ltr">#{{walletSettlement.walletID}}</bdi> · {{walletSettlement.employee}}</td></tr>
+            <tr><th>حالة {{walletSettlement.action}}:</th><td>{{walletSettlement.status}}</td></tr>
+          {{/if}}
           <tr><th>إجمالي عدد الطلبات:</th><td><bdi
                 dir="ltr"
               >{{totalOrdersCount}}</bdi></td></tr>

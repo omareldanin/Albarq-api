@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EmployeeClientCommissionController = void 0;
 const db_1 = require("../../database/db");
+const zod_1 = require("zod");
 const catchAsync_1 = require("../../lib/catchAsync");
 const generateEmployeeReport_1 = require("../reports/helpers/generateEmployeeReport");
 const reports_responses_1 = require("../reports/reports.responses");
@@ -50,11 +51,19 @@ class EmployeeClientCommissionController {
         const endDate = req.query.end_date
             ? new Date(req.query.end_date)
             : undefined;
+        // Optional wallet (القاصة) that pays out the commission.
+        const walletID = zod_1.z.coerce
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .parse(req.body?.walletID ?? req.query.wallet_id ?? undefined);
         const data = await repository.createReport({
             employeeID,
             startDate,
             endDate,
             loggedInUser,
+            walletID,
         });
         const report = await db_1.prisma.report.findUnique({
             where: {

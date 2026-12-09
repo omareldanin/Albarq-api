@@ -57,6 +57,7 @@ const requestSelect = {
   ordersCount: true,
   clientNet: true,
   loansTotal: true,
+  creditsTotal: true,
   reviewedAt: true,
   rejectReason: true,
   reportIds: true,
@@ -78,7 +79,7 @@ type RequestRow = Prisma.ClientReportRequestGetPayload<{
 
 const requestReform = (request: RequestRow) => ({
   ...request,
-  due: request.clientNet - request.loansTotal,
+  due: request.clientNet - request.loansTotal + request.creditsTotal,
   client: {
     id: request.client.id,
     name: request.client.user.name,
@@ -199,7 +200,7 @@ export class ClientReportRequestsRepository {
     const requestsOpen = clientBranch?.branch?.reportRequestsOpen ?? true;
     const ordersCount = orders._count.id;
     const clientNet = orders._sum.clientNet ?? 0;
-    const loansTotal = loans.total;
+    const {loansTotal, creditsTotal} = loans;
     // A request without a store (sent before stores were asked) covers all of them.
     const pendingFor = (id: number | undefined) =>
       pendings.find((request) => !request.store || request.store.id === id);
@@ -223,8 +224,8 @@ export class ClientReportRequestsRepository {
         ? `يجب تأكيد استلام كشوفات الواصل السابقة أولاً (${unconfirmedReports})`
         : ordersCount === 0
           ? "لا توجد طلبات واصلة لعمل كشف حساب"
-          : loansTotal > clientNet
-            ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet)})`
+          : loansTotal > clientNet + creditsTotal
+            ? `سلفك المفتوحة (${formatAmount(loansTotal)}) أكبر من صافي حسابك (${formatAmount(clientNet + creditsTotal)})`
             : null;
 
     return {
@@ -244,7 +245,8 @@ export class ClientReportRequestsRepository {
       totalCost: orders._sum.totalCost ?? 0,
       clientNet,
       loansTotal,
-      due: clientNet - loansTotal,
+      creditsTotal,
+      due: clientNet - loansTotal + creditsTotal,
       unconfirmedReports,
       pendingRequest: pending ? requestReform(pending) : null,
       pendingRequests: pendings.map(requestReform),
@@ -292,6 +294,7 @@ export class ClientReportRequestsRepository {
         ordersCount: orders.length,
         clientNet,
         loansTotal: preview.loansTotal,
+        creditsTotal: preview.creditsTotal,
         orderIds: orders.map((order) => order.id),
       },
       select: requestSelect,
@@ -449,7 +452,7 @@ export class ClientReportRequestsRepository {
       }),
       request.status === "PENDING"
         ? clientLoansRepository.getOpenLoans(request.clientId)
-        : Promise.resolve({total: 0}),
+        : Promise.resolve({loansTotal: 0, creditsTotal: 0}),
     ]);
 
     return generateRequestReportPdf({
@@ -463,7 +466,8 @@ export class ClientReportRequestsRepository {
       orders: orders.filter((order): order is NonNullable<typeof order> =>
         Boolean(order),
       ),
-      loansTotal: loans.total,
+      loansTotal: loans.loansTotal,
+      creditsTotal: loans.creditsTotal,
     });
   };
 

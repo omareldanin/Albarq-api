@@ -21,14 +21,16 @@ export function reportReceiptDetails(report: ReceiptReport) {
         type: "كشف عميل",
         label: "العميل",
         name: report.clientReport?.client.name,
-        amount: report.clientNet,
+        // After loans deducted and amounts received from the client added.
+        amount: report.clientDue,
       };
     case "BRANCH":
       return {
         type: "كشف فرع",
         label: "الفرع",
         name: report.branchReport?.branch.name,
-        amount: report.branchNet,
+        // After wallet receipts/payouts made with the branch before the report.
+        amount: report.branchDue,
       };
     case "DELIVERY_AGENT":
       return {
@@ -44,6 +46,13 @@ export function reportReceiptDetails(report: ReceiptReport) {
         name: report.companyReport?.company.name,
         amount: report.companyNet,
       };
+    case "EMPLOYEE":
+      return {
+        type: "كشف نسب موظف",
+        label: "الموظف",
+        name: report.employeeReport?.employee,
+        amount: report.deliveryAgentNet,
+      };
     case "REPOSITORY":
       return {
         type: "كشف مخزن",
@@ -56,7 +65,18 @@ export function reportReceiptDetails(report: ReceiptReport) {
   }
 }
 
-export async function renderReportReceipt(report: ReceiptReport) {
+/** Shown on the receipt when the report was transferred to an employee wallet (القاصة). */
+export interface WalletSettlement {
+  walletID: number;
+  employee: string;
+  direction: "PAY_OUT" | "RECEIVE";
+  settledAt: Date | null;
+}
+
+export async function renderReportReceipt(
+  report: ReceiptReport,
+  settlement: WalletSettlement | null = null,
+) {
   const details = reportReceiptDetails(report);
   const staticDir = path.resolve(__dirname, "../../../static");
   const [template, font, qrCode] = await Promise.all([
@@ -96,11 +116,22 @@ export async function renderReportReceipt(report: ReceiptReport) {
     amountDue: details.amount.toLocaleString("en-GB"),
     showAmountDue: report.secondaryType !== "RETURNED",
     qrCode,
+    walletSettlement: settlement && {
+      walletID: settlement.walletID,
+      employee: settlement.employee,
+      action: settlement.direction === "PAY_OUT" ? "الصرف" : "الاستلام",
+      status: settlement.settledAt
+        ? `تم ${settlement.direction === "PAY_OUT" ? "الصرف" : "الاستلام"} ${dates.format(settlement.settledAt)}`
+        : "قيد التجهيز",
+    },
   });
 }
 
-export async function generateReportReceiptPDF(report: ReceiptReport) {
-  const html = await renderReportReceipt(report);
+export async function generateReportReceiptPDF(
+  report: ReceiptReport,
+  settlement: WalletSettlement | null = null,
+) {
+  const html = await renderReportReceipt(report, settlement);
   return generatePDF(html, undefined, {
     landscape: false,
     format: "A5",

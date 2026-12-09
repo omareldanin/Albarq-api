@@ -58,6 +58,25 @@ const forClientsOrdersWhere = (filters) => ({
     client: { branchId: filters.myBranchId, companyId: filters.companyId },
     hasDeliveredClientReport: false,
 });
+/** Top-up/reset entries change a wallet's balance too; editing them here would split the two. */
+const assertNotWalletEntry = async (transactionID) => {
+    const entry = await db_1.prisma.transaction.findUnique({
+        where: { id: transactionID },
+        select: {
+            employeeWalletId: true,
+            forWallets: true,
+            reportId: true,
+            clientLoan: { select: { id: true } },
+            branchLoan: { select: { id: true } },
+        },
+    });
+    // Top-up/reset entries, reports transferred to a wallet (settled only by the wallet's owner),
+    // and client loans / amounts received in a wallet (cancelled only by its owner).
+    if (entry?.employeeWalletId &&
+        (!entry.forWallets || entry.reportId || entry.clientLoan || entry.branchLoan)) {
+        throw new AppError_1.AppError("هذه الحركة مرتبطة بقاصة موظف (شحن أو تصفير أو كشف محوّل أو صرف واستلام مع عميل أو فرع) ولا يمكن تعديلها أو حذفها أو اعتمادها من هنا", 400);
+    }
+};
 class TransactionsRepository {
     computeProfit = async (params) => {
         const { companyId, myBranchId, applyBranchScope, dateFilter } = params;
@@ -2151,16 +2170,22 @@ class TransactionsRepository {
         return { approvedCount: result.count };
     };
     updateTransaction = async ({ transactionID, data, }) => {
+        await assertNotWalletEntry(transactionID);
         const { employeeID, reportID, branchID, ...rest } = data;
         // A client loan's amount lives on the loan too; changing it here would split them.
-        const loan = await db_1.prisma.clientLoan.findUnique({
+        const loan = (await db_1.prisma.clientLoan.findUnique({
             where: { transactionId: transactionID },
             select: { amount: true },
-        });
+        })) ??
+            // Same for a payout to / receipt from a branch made through the treasury.
+            (await db_1.prisma.branchLoan.findUnique({
+                where: { transactionId: transactionID },
+                select: { amount: true },
+            }));
         if (loan &&
             ((data.paidAmount !== undefined && data.paidAmount !== loan.amount) ||
                 data.type !== undefined)) {
-            throw new AppError_1.AppError("هذه العملية سلفة عميل ولا يمكن تعديل مبلغها أو نوعها، احذفها وأضف سلفة جديدة", 400);
+            throw new AppError_1.AppError("هذه العملية سلفة عميل أو صرف/استلام مع فرع ولا يمكن تعديل مبلغها أو نوعها، احذفها وأضف عملية جديدة", 400);
         }
         return db_1.prisma.transaction.update({
             where: { id: transactionID },
@@ -2174,6 +2199,7 @@ class TransactionsRepository {
         });
     };
     approveTransaction = async ({ transactionID }) => {
+        await assertNotWalletEntry(transactionID);
         return db_1.prisma.transaction.update({
             where: { id: transactionID },
             data: { approved: true },
@@ -2181,6 +2207,7 @@ class TransactionsRepository {
         });
     };
     deleteTransaction = async ({ transactionID, deletedByID, }) => {
+        await assertNotWalletEntry(transactionID);
         // Deleting an open loan's transaction deletes the loan; a deducted one must stay.
         const loan = await db_1.prisma.clientLoan.findUnique({
             where: { transactionId: transactionID },
@@ -2188,6 +2215,31 @@ class TransactionsRepository {
         });
         if (loan?.reportId) {
             throw new AppError_1.AppError(`لا يمكن حذف سلفة خُصمت من كشف رقم ${loan.reportId}، احذف الكشف أولاً`, 400);
+        }
+        // Same for a payout to / receipt from a branch made through the treasury.
+        const branchEntry = await db_1.prisma.branchLoan.findUnique({
+            where: { transactionId: transactionID },
+            select: { id: true, reportId: true, deleted: true },
+        });
+        if (branchEntry?.reportId) {
+            throw new AppError_1.AppError(`لا يمكن حذف مبلغ خُصم من كشف الفرع رقم ${branchEntry.reportId}، احذف الكشف أولاً`, 400);
+        }
+        if (branchEntry && !branchEntry.deleted) {
+            return db_1.prisma.$transaction(async (tx) => {
+                await tx.branchLoan.update({
+                    where: { id: branchEntry.id },
+                    data: {
+                        deleted: true,
+                        deletedAt: new Date(),
+                        deletedById: deletedByID ?? null,
+                    },
+                });
+                return tx.transaction.update({
+                    where: { id: transactionID },
+                    data: { deleted: true },
+                    select: { id: true },
+                });
+            });
         }
         if (loan && !loan.deleted) {
             return db_1.prisma.$transaction(async (tx) => {

@@ -67,7 +67,22 @@ async function renderWalletTransactionsReport(report, filters) {
         rows: transactions.map((row) => ({
             id: row.id,
             date: dates.format(row.createdAt),
-            type: transactionTypes[row.type],
+            // Manager top-up / reset entries also moved money in the treasury.
+            type: row.forWallets === false && row.type === "WITHDRAW"
+                ? "شحن المحفظة"
+                : row.forWallets === false && row.type === "DEPOSIT"
+                    ? "تصفير (إلى الخزنة)"
+                    : row.reportId
+                        ? `${row.type === "WITHDRAW" ? "صرف" : "استلام"} كشف #${row.reportId}${row.approved ? "" : " (قيد التجهيز)"}`
+                        : row.clientLoan
+                            ? row.clientLoan.kind === "LOAN"
+                                ? `إلى عميل · سلفة #${row.clientLoan.id}`
+                                : `من عميل · استلام #${row.clientLoan.id}`
+                            : row.branchLoan
+                                ? row.branchLoan.kind === "TO_BRANCH"
+                                    ? `إلى فرع · صرف #${row.branchLoan.id}`
+                                    : `من فرع · استلام #${row.branchLoan.id}`
+                                : transactionTypes[row.type],
             description: row.for,
             amount: amount(row.paidAmount),
             targetBranch: row.targetBranch?.name || "-",

@@ -1,0 +1,83 @@
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>{{title}} رقم {{receiptID}}</title>
+    <style>
+      @font-face {
+        font-family: "Cairo";
+        src: url("data:font/ttf;base64,{{font}}") format("truetype");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 5mm; color: #161616; font-family: "Cairo", sans-serif; font-size: 12px; line-height: 1.65; }
+      header { text-align: center; border-bottom: 2px solid #222; padding-bottom: 8px; margin-bottom: 10px; }
+      .header-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+      .brand { flex: 1; min-width: 0; text-align: right; }
+      .company-logo { display: block; width: 120px; height: 60px; object-fit: contain; margin: 0 0 6px auto; }
+      .company { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+      .receipt-no { flex: 0 0 auto; text-align: left; font-size: 12px; }
+      .receipt-no strong { display: block; font-size: 18px; }
+      h1 { margin: 0; font-size: 23px; font-weight: 800; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      th, td { padding: 5px 0; vertical-align: top; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
+      th { text-align: right; width: 40%; font-weight: 600; }
+      td { text-align: left; font-weight: 700; padding-right: 12px; }
+      bdi { unicode-bidi: isolate; }
+      .amount { margin: 12px 0 8px; padding: 10px 12px; border: 2px solid #222; display: flex; align-items: center; justify-content: space-between; gap: 12px; break-inside: avoid; }
+      .amount strong { font-size: 22px; }
+      .currency { font-size: 12px; font-weight: 400; white-space: nowrap; }
+      .status { margin: 0 0 6px; font-size: 11px; text-align: center; }
+      .signatures { display: flex; gap: 16px; margin-top: 28px; break-inside: avoid; }
+      .signature { flex: 1; text-align: center; font-size: 11px; }
+      .signature span { display: block; border-top: 1px solid #222; margin-top: 36px; padding-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-top">
+        <div class="brand">
+          {{#if companyLogo}}
+            <img class="company-logo" src="{{companyLogo}}" alt="شعار {{company}}" />
+          {{/if}}
+          <p class="company">{{company}}</p>
+        </div>
+        <div class="receipt-no">
+          رقم الإيصال
+          <strong><bdi dir="ltr">{{receiptID}}</bdi></strong>
+        </div>
+      </div>
+      <h1>{{title}}</h1>
+    </header>
+    <main>
+      <table aria-label="تفاصيل الإيصال">
+        <tbody>
+          <tr><th>التاريخ:</th><td><bdi dir="ltr">{{date}}</bdi></td></tr>
+          <tr><th>{{partyLabel}}:</th><td>{{partyName}}</td></tr>
+          {{#if partyPhone}}
+            <tr><th>الهاتف:</th><td><bdi dir="ltr">{{partyPhone}}</bdi></td></tr>
+          {{/if}}
+          {{#if walletID}}
+            <tr><th>القاصة:</th><td><bdi dir="ltr">#{{walletID}}</bdi> · {{walletEmployee}}</td></tr>
+            <tr><th>الفرع:</th><td>{{branch}}</td></tr>
+          {{else}}
+            <tr><th>المصدر:</th><td>{{source}}</td></tr>
+          {{/if}}
+          <tr><th>بواسطة:</th><td>{{createdBy}}</td></tr>
+          {{#if note}}
+            <tr><th>ملاحظة:</th><td>{{note}}</td></tr>
+          {{/if}}
+        </tbody>
+      </table>
+      <div class="amount">
+        <span>{{amountLabel}}:</span>
+        <strong><bdi dir="ltr">{{amount}}</bdi> <span class="currency">د.ع</span></strong>
+      </div>
+      <p class="status">{{status}}</p>
+    </main>
+    <footer class="signatures">
+      <div class="signature"><span>{{partySignature}}</span></div>
+      <div class="signature"><span>{{employeeSignature}}</span></div>
+    </footer>
+  </body>
+</html>

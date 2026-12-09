@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
+exports.BranchLoanParamsSchema = exports.BranchLoansTreasuryListSchema = exports.WalletBranchParamsSchema = exports.WalletBranchLoanParamsSchema = exports.WalletBranchLoansListSchema = exports.WalletBranchLoanCreateSchema = exports.WalletClientSearchSchema = exports.WalletClientParamsSchema = exports.WalletClientLoanParamsSchema = exports.WalletClientLoansListSchema = exports.WalletClientLoanCreateSchema = exports.WalletReportParamsSchema = exports.WalletReportsListSchema = exports.EmployeeWalletResetSchema = exports.EmployeeWalletTopUpSchema = exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
 const zod_openapi_1 = require("@anatine/zod-openapi");
 const client_1 = require("@prisma/client");
 const zod_1 = require("zod");
@@ -104,4 +104,68 @@ exports.EmployeeWalletTransactionCreateSchema = zod_1.z
         });
 });
 exports.EmployeeWalletTransactionCreateOpenAPISchema = (0, zod_openapi_1.generateSchema)(exports.EmployeeWalletTransactionCreateSchema, true, "3.0");
+// ---- Top up / reset by the branch or company manager ----
+const noteSchema = zod_1.z.string().trim().max(500).optional();
+exports.EmployeeWalletTopUpSchema = zod_1.z
+    .object({
+    amount: numericInput.pipe(zod_1.z.coerce.number().finite().positive().max(Number.MAX_SAFE_INTEGER)),
+    note: noteSchema
+})
+    .strict();
+exports.EmployeeWalletResetSchema = zod_1.z.object({ note: noteSchema }).strict();
+// ---- Reports transferred to a wallet ----
+exports.WalletReportsListSchema = paginationSchema
+    .extend({ status: zod_1.z.enum(["pending", "settled", "all"]).default("pending") })
+    .strict();
+exports.WalletReportParamsSchema = zod_1.z.object({ walletID: idSchema, transactionID: idSchema });
+// ---- Client loans / amounts received through a wallet (owner only) ----
+const clientLoanKind = zod_1.z.enum(["LOAN", "CREDIT"]);
+exports.WalletClientLoanCreateSchema = zod_1.z
+    .object({
+    /** LOAN = صرف سلفة للعميل, CREDIT = استلام مبلغ من العميل. */
+    kind: clientLoanKind,
+    clientID: idSchema,
+    amount: numericInput.pipe(zod_1.z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)),
+    note: zod_1.z.string().trim().max(300).optional()
+})
+    .strict();
+exports.WalletClientLoansListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    kind: clientLoanKind.optional()
+})
+    .strict();
+exports.WalletClientLoanParamsSchema = zod_1.z.object({ walletID: idSchema, loanID: idSchema });
+exports.WalletClientParamsSchema = zod_1.z.object({ walletID: idSchema, clientID: idSchema });
+exports.WalletClientSearchSchema = paginationSchema
+    .extend({ search: zod_1.z.string().trim().max(100).optional() })
+    .strict();
+// ---- Payouts to / receipts from a branch through a wallet (owner only) ----
+const branchLoanKind = zod_1.z.enum(["TO_BRANCH", "FROM_BRANCH"]);
+exports.WalletBranchLoanCreateSchema = zod_1.z
+    .object({
+    /** TO_BRANCH = صرف إلى فرع, FROM_BRANCH = استلام من فرع. */
+    kind: branchLoanKind,
+    branchID: idSchema,
+    amount: numericInput.pipe(zod_1.z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)),
+    note: zod_1.z.string().trim().max(300).optional()
+})
+    .strict();
+exports.WalletBranchLoansListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    kind: branchLoanKind.optional()
+})
+    .strict();
+exports.WalletBranchLoanParamsSchema = zod_1.z.object({ walletID: idSchema, entryID: idSchema });
+exports.WalletBranchParamsSchema = zod_1.z.object({ walletID: idSchema, branchID: idSchema });
+// ---- Treasury page: all branch payouts / receipts (managers) ----
+exports.BranchLoansTreasuryListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    kind: branchLoanKind.optional(),
+    branch_id: idSchema.optional()
+})
+    .strict();
+exports.BranchLoanParamsSchema = zod_1.z.object({ entryID: idSchema });
 //# sourceMappingURL=employeeWallets.dto.js.map

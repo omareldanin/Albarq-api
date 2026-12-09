@@ -6751,6 +6751,1016 @@
                 }
             }
         },
+        "/api/v1/employee-wallets/selectable": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/reports": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/reports/{transactionID}/settle": {
+            "post": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "transactionID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/reports/{transactionID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "transactionID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/reports": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/reports/{transactionID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "transactionID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans/clients": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Clients of the wallet branch, searched by name or phone.",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans/clients/{clientID}/balance": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Open loans and received amounts of the client: what its next delivered report deducts and adds.",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "clientID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "enum": [
+                            "open",
+                            "settled",
+                            "all"
+                        ],
+                        "default": "all",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "enum": [
+                            "LOAN",
+                            "CREDIT"
+                        ],
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "summary": "Pay a loan to a client (LOAN) or receive an amount from a client (CREDIT)",
+                "description": "Done at once: LOAN takes the amount from the available balance (refused if not enough) and is deducted from the client next delivered report; CREDIT adds it to the available balance and to the client next delivered report. Clients of the wallet branch only.",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kind",
+                                    "clientID",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "LOAN",
+                                            "CREDIT"
+                                        ]
+                                    },
+                                    "clientID": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans/{loanID}": {
+            "delete": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Cancel one that no report counted yet; the wallet balance is reversed.",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "loanID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans/{loanID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "loanID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/client-loans": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/client-loans/{loanID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "loanID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/branch-loans/branches": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/branch-loans": {
+            "post": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "summary": "Pay a branch (TO_BRANCH) or receive from it (FROM_BRANCH) through the treasury",
+                "description": "A treasury WITHDRAW / DEPOSIT (main treasury for company managers, the manager branch otherwise) and the entry. From the main branch it is deducted from the branch next report drawn by the main branch (payouts from وارد, receipts from صادر); other branches deal with their child branches, recorded only.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kind",
+                                    "branchID",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "TO_BRANCH",
+                                            "FROM_BRANCH"
+                                        ]
+                                    },
+                                    "branchID": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Payouts to (TO_BRANCH) and receipts from (FROM_BRANCH) branches through employee wallets. Company managers: the whole company; branch managers: entries with their branch or from their branch wallets. open = deductible entries not deducted yet; the open totals follow the other filters.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "enum": [
+                            "open",
+                            "settled",
+                            "all"
+                        ],
+                        "default": "all",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "enum": [
+                            "TO_BRANCH",
+                            "FROM_BRANCH"
+                        ],
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "branch_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/branch-loans/{entryID}": {
+            "delete": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Cancel a treasury entry no report deducted yet (its treasury movement is deleted). Wallet entries are cancelled by the wallet owner.",
+                "parameters": [
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/branch-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans/branches": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "Branches the wallet may pay or receive from; deductible tells whether its entries are deducted from branch reports.",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans/branches/{branchID}/balance": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "branchID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "enum": [
+                            "open",
+                            "settled",
+                            "all"
+                        ],
+                        "default": "all",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "enum": [
+                            "TO_BRANCH",
+                            "FROM_BRANCH"
+                        ],
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "summary": "Pay a branch (TO_BRANCH) or receive from a branch (FROM_BRANCH)",
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kind",
+                                    "branchID",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "TO_BRANCH",
+                                            "FROM_BRANCH"
+                                        ]
+                                    },
+                                    "branchID": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans/{entryID}": {
+            "delete": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/branch-loans": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/branch-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/employee-wallets/mine/{walletID}/targets": {
             "get": {
                 "tags": [
@@ -6822,7 +7832,7 @@
                 "tags": [
                     "Employee Wallets"
                 ],
-                "description": "Record an unapproved transaction in the authenticated employee wallet. FROM_BRANCH/TO_BRANCH require only targetBranchId; FROM_CLIENT/TO_CLIENT require only targetClientId. DEPOSIT/WITHDRAW accept neither target. Wallet balances are not recalculated.",
+                "description": "Record an unapproved DEPOSIT/WITHDRAW in the authenticated employee wallet (no target; balances unchanged). TO_BRANCH/FROM_BRANCH (targetBranchId) and TO_CLIENT/FROM_CLIENT (targetClientId) are payouts/receipts: same as POST .../branch-loans and .../client-loans (balance changes, deducted from reports), responding with {entry, wallet}.",
                 "parameters": [
                     {
                         "name": "walletID",
@@ -7128,6 +8138,60 @@
                                 "$ref": "#/components/schemas/EmployeeWalletCreateSchema"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/top-up": {
+            "post": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/reset": {
+            "post": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
                     }
                 }
             }
@@ -11664,6 +12728,12 @@
                                         ]
                                     }
                                 ]
+                            },
+                            "walletID": {
+                                "type": [
+                                    "integer"
+                                ],
+                                "exclusiveMinimum": 0
                             }
                         },
                         "required": [

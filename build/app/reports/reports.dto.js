@@ -17,6 +17,8 @@ exports.ReportReceiptParamsSchema = exports.ReportParamsSchema;
 exports.ReportDeliveryBodySchema = zod_1.z.object({}).strict();
 exports.ReportCreateBaseSchema = zod_1.z.object({
     ordersIDs: zod_1.z.array(zod_1.z.coerce.string()).min(1).or(zod_1.z.literal("*")),
+    // Optional employee wallet (القاصة) that pays out / receives this report's amount.
+    walletID: zod_1.z.coerce.number().int().positive().optional(),
 });
 exports.ReportCreateSchema = zod_1.z
     .discriminatedUnion("type", [

@@ -31,6 +31,8 @@ exports.ClientLoansListSchema = zod_1.z.object({
     size: numericInput.pipe(zod_1.z.coerce.number().int().min(1).max(100)).default(10),
     client_id: idSchema.optional(),
     status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    /** LOAN = سلف (default), CREDIT = amounts received from clients into wallets. */
+    kind: zod_1.z.enum(["LOAN", "CREDIT"]).default("LOAN"),
     /** true: deleted loans only (deleted items). */
     deleted: booleanInput.optional().default(false)
 });

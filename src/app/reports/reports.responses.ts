@@ -45,6 +45,8 @@ export const reportSelect = {
   deliveryCost: true,
   clientNet: true,
   loansDeduction: true,
+  clientCredits: true,
+  branchDeduction: true,
   deliveryAgentNet: true,
   branchNet: true,
   companyNet: true,
@@ -259,6 +261,8 @@ export const AllreportSelect = {
   deliveryCost: true,
   clientNet: true,
   loansDeduction: true,
+  clientCredits: true,
+  branchDeduction: true,
   deliveryAgentNet: true,
   branchNet: true,
   companyNet: true,
@@ -424,7 +428,16 @@ export const reportReform = (
   }
   const reportData = {
     ...report,
-    clientDue: report.clientNet - report.loansDeduction,
+    // Loans deducted, amounts received from the client added back.
+    clientDue: report.clientNet - report.loansDeduction + report.clientCredits,
+    // The report PDF shows the deduction/addition rows only when there are any.
+    hasDueAdjustments: report.loansDeduction > 0 || report.clientCredits > 0,
+    // Branch reports: wallet receipts (صادر) or payouts (وارد) made before the report.
+    branchDue: report.branchNet - report.branchDeduction,
+    branchDeductionLabel:
+      report.branchReport?.type === "received"
+        ? "مبالغ مستلمة من الفرع مسبقاً"
+        : "مبالغ مصروفة للفرع مسبقاً",
     createdBy: report.createdBy.user,
     insideOrdersCount: 0,
     total: 0,
@@ -515,7 +528,16 @@ export const AllreportReform = (
   }
   const reportData = {
     ...report,
-    clientDue: report.clientNet - report.loansDeduction,
+    // Loans deducted, amounts received from the client added back.
+    clientDue: report.clientNet - report.loansDeduction + report.clientCredits,
+    // The report PDF shows the deduction/addition rows only when there are any.
+    hasDueAdjustments: report.loansDeduction > 0 || report.clientCredits > 0,
+    // Branch reports: wallet receipts (صادر) or payouts (وارد) made before the report.
+    branchDue: report.branchNet - report.branchDeduction,
+    branchDeductionLabel:
+      report.branchReport?.type === "received"
+        ? "مبالغ مستلمة من الفرع مسبقاً"
+        : "مبالغ مصروفة للفرع مسبقاً",
     createdBy: report.createdBy.user,
     insideOrdersCount: 0,
     total: 0,

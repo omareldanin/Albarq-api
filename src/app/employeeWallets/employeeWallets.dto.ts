@@ -131,3 +131,95 @@ export const EmployeeWalletTransactionCreateOpenAPISchema = generateSchema(
     true,
     "3.0"
 );
+
+// ---- Top up / reset by the branch or company manager ----
+const noteSchema = z.string().trim().max(500).optional();
+
+export const EmployeeWalletTopUpSchema = z
+    .object({
+        amount: numericInput.pipe(z.coerce.number().finite().positive().max(Number.MAX_SAFE_INTEGER)),
+        note: noteSchema
+    })
+    .strict();
+export type EmployeeWalletTopUpType = z.infer<typeof EmployeeWalletTopUpSchema>;
+
+export const EmployeeWalletResetSchema = z.object({ note: noteSchema }).strict();
+export type EmployeeWalletResetType = z.infer<typeof EmployeeWalletResetSchema>;
+
+// ---- Reports transferred to a wallet ----
+export const WalletReportsListSchema = paginationSchema
+    .extend({ status: z.enum(["pending", "settled", "all"]).default("pending") })
+    .strict();
+export type WalletReportsListType = z.infer<typeof WalletReportsListSchema>;
+
+export const WalletReportParamsSchema = z.object({ walletID: idSchema, transactionID: idSchema });
+
+// ---- Client loans / amounts received through a wallet (owner only) ----
+const clientLoanKind = z.enum(["LOAN", "CREDIT"]);
+
+export const WalletClientLoanCreateSchema = z
+    .object({
+        /** LOAN = صرف سلفة للعميل, CREDIT = استلام مبلغ من العميل. */
+        kind: clientLoanKind,
+        clientID: idSchema,
+        amount: numericInput.pipe(
+            z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)
+        ),
+        note: z.string().trim().max(300).optional()
+    })
+    .strict();
+export type WalletClientLoanCreateType = z.infer<typeof WalletClientLoanCreateSchema>;
+
+export const WalletClientLoansListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("all"),
+        kind: clientLoanKind.optional()
+    })
+    .strict();
+export type WalletClientLoansListType = z.infer<typeof WalletClientLoansListSchema>;
+
+export const WalletClientLoanParamsSchema = z.object({ walletID: idSchema, loanID: idSchema });
+export const WalletClientParamsSchema = z.object({ walletID: idSchema, clientID: idSchema });
+
+export const WalletClientSearchSchema = paginationSchema
+    .extend({ search: z.string().trim().max(100).optional() })
+    .strict();
+export type WalletClientSearchType = z.infer<typeof WalletClientSearchSchema>;
+
+// ---- Payouts to / receipts from a branch through a wallet (owner only) ----
+const branchLoanKind = z.enum(["TO_BRANCH", "FROM_BRANCH"]);
+
+export const WalletBranchLoanCreateSchema = z
+    .object({
+        /** TO_BRANCH = صرف إلى فرع, FROM_BRANCH = استلام من فرع. */
+        kind: branchLoanKind,
+        branchID: idSchema,
+        amount: numericInput.pipe(
+            z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)
+        ),
+        note: z.string().trim().max(300).optional()
+    })
+    .strict();
+export type WalletBranchLoanCreateType = z.infer<typeof WalletBranchLoanCreateSchema>;
+
+export const WalletBranchLoansListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("all"),
+        kind: branchLoanKind.optional()
+    })
+    .strict();
+export type WalletBranchLoansListType = z.infer<typeof WalletBranchLoansListSchema>;
+
+export const WalletBranchLoanParamsSchema = z.object({ walletID: idSchema, entryID: idSchema });
+export const WalletBranchParamsSchema = z.object({ walletID: idSchema, branchID: idSchema });
+
+// ---- Treasury page: all branch payouts / receipts (managers) ----
+export const BranchLoansTreasuryListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("all"),
+        kind: branchLoanKind.optional(),
+        branch_id: idSchema.optional()
+    })
+    .strict();
+export type BranchLoansTreasuryListType = z.infer<typeof BranchLoansTreasuryListSchema>;
+export const BranchLoanParamsSchema = z.object({ entryID: idSchema });

@@ -18,6 +18,27 @@ import {
 import {recomputeReportFlags} from "../orders/helpers/recomputeReportFlags";
 import {reportReceiptScope} from "./helpers/reportReceiptScope";
 
+/** A report's money movement when it was transferred to an employee wallet (القاصة). */
+const findWalletMovement = async (reportID: number) => {
+  const movement = await prisma.transaction.findUnique({
+    where: {reportId: reportID},
+    select: {id: true, employeeWalletId: true, forWallets: true, approved: true, deleted: true, paidAmount: true},
+  });
+  return movement?.forWallets && movement.employeeWalletId
+    ? {...movement, employeeWalletId: movement.employeeWalletId}
+    : null;
+};
+
+const assertNotSettledInWallet = (movement: Awaited<ReturnType<typeof findWalletMovement>>) => {
+  if (movement?.approved) {
+    throw new AppError(
+      "تم صرف/استلام هذا الكشف من قاصة الموظف، لذلك لا يمكن حذفه",
+      400,
+    );
+  }
+};
+
+
 export class ReportsRepository {
   async createReport(data: {
     loggedInUser: loggedInUserType;
@@ -869,11 +890,29 @@ export class ReportsRepository {
   }
 
   async deleteReport(data: {reportID: number}) {
-    const deletedReport = await prisma.report.delete({
-      where: {
-        id: data.reportID,
-      },
-      select: reportSelect,
+    const walletMovement = await findWalletMovement(data.reportID);
+    assertNotSettledInWallet(walletMovement);
+    const deletedReport = await prisma.$transaction(async (tx) => {
+      // Pending in a wallet: give its amount back before the report goes.
+      if (walletMovement && !walletMovement.deleted) {
+        const released = await tx.transaction.updateMany({
+          where: {id: walletMovement.id, approved: false, deleted: false},
+          data: {deleted: true},
+        });
+        if (released.count !== 1) {
+          throw new AppError("تم تغيير الكشف في قاصة الموظف، يرجى التحديث", 409);
+        }
+        await tx.employeeWallet.update({
+          where: {id: walletMovement.employeeWalletId},
+          data: {pending: {decrement: walletMovement.paidAmount}},
+        });
+      }
+      return tx.report.delete({
+        where: {
+          id: data.reportID,
+        },
+        select: reportSelect,
+      });
     });
     return reportReform(deletedReport);
   }
@@ -917,8 +956,26 @@ export class ReportsRepository {
     const needsFlagSync =
       report?.type === "CLIENT" || report?.type === "BRANCH";
 
+    // Transferred to an employee wallet: a settled report stays; a pending one gives its amount back.
+    const walletMovement = await findWalletMovement(data.reportID);
+    assertNotSettledInWallet(walletMovement);
+
     const deletedReport = await prisma.$transaction(
       async (tx) => {
+        if (walletMovement && !walletMovement.deleted) {
+          const released = await tx.transaction.updateMany({
+            where: {id: walletMovement.id, approved: false, deleted: false},
+            data: {deleted: true},
+          });
+          if (released.count !== 1) {
+            throw new AppError("تم تغيير الكشف في قاصة الموظف، يرجى التحديث", 409);
+          }
+          await tx.employeeWallet.update({
+            where: {id: walletMovement.employeeWalletId},
+            data: {pending: {decrement: walletMovement.paidAmount}},
+          });
+        }
+
         const updated = await tx.report.update({
           where: {id: data.reportID},
           data: {
@@ -936,6 +993,15 @@ export class ReportsRepository {
 
         // Reopen the client loans this report deducted; restoring it takes them back.
         await tx.clientLoan.updateMany({
+          where: {reportId: updated.id},
+          data: {
+            reportId: null,
+            settledAt: null,
+            releasedReportId: updated.id,
+          },
+        });
+        // Same for wallet payouts to / receipts from a branch deducted by a branch report.
+        await tx.branchLoan.updateMany({
           where: {reportId: updated.id},
           data: {
             reportId: null,
@@ -968,6 +1034,7 @@ export class ReportsRepository {
   }
 
   async reactivateReport(data: {reportID: number}) {
+    const walletMovement = await findWalletMovement(data.reportID);
     const report = await prisma.report.findUnique({
       where: {id: data.reportID},
       select: {type: true},
@@ -978,8 +1045,8 @@ export class ReportsRepository {
 
     const restoredReport = await prisma.$transaction(
       async (tx) => {
-        // Take back the loans this report deducted before it was deleted, unless
-        // another report deducted them meanwhile or they were cancelled.
+        // Take back the loans (and received amounts) this report counted before it was
+        // deleted, unless another report counted them meanwhile or they were cancelled.
         const releasedLoans = await tx.clientLoan.findMany({
           where: {releasedReportId: data.reportID},
           select: {
@@ -995,9 +1062,40 @@ export class ReportsRepository {
           )
         ) {
           throw new AppError(
-            "لا يمكن استعادة الكشف: سلف العميل التي خُصمت منه خُصمت من كشف آخر أو حُذفت",
+            "لا يمكن استعادة الكشف: سلف العميل أو المبالغ المستلمة منه التي حُسبت فيه حُسبت في كشف آخر أو أُلغيت",
             400,
           );
+        }
+        const releasedBranchEntries = await tx.branchLoan.findMany({
+          where: {releasedReportId: data.reportID},
+          select: {
+            reportId: true,
+            deleted: true,
+            transaction: {select: {deleted: true}},
+          },
+        });
+        if (
+          releasedBranchEntries.some(
+            (entry) =>
+              entry.reportId !== null ||
+              entry.deleted ||
+              entry.transaction.deleted,
+          )
+        ) {
+          throw new AppError(
+            "لا يمكن استعادة الكشف: المبالغ المصروفة للفرع أو المستلمة منه التي خُصمت فيه خُصمت في كشف آخر أو أُلغيت",
+            400,
+          );
+        }
+        if (releasedBranchEntries.length > 0) {
+          await tx.branchLoan.updateMany({
+            where: {releasedReportId: data.reportID},
+            data: {
+              reportId: data.reportID,
+              settledAt: new Date(),
+              releasedReportId: null,
+            },
+          });
         }
         if (releasedLoans.length > 0) {
           await tx.clientLoan.updateMany({
@@ -1015,6 +1113,14 @@ export class ReportsRepository {
           data: {deleted: false},
           select: reportSelect,
         });
+
+        // Back in its wallet's "pending" if it was transferred to one and never settled.
+        if (walletMovement && walletMovement.deleted && !walletMovement.approved) {
+          await tx.employeeWallet.update({
+            where: {id: walletMovement.employeeWalletId},
+            data: {pending: {increment: walletMovement.paidAmount}},
+          });
+        }
 
         await tx.transaction.updateMany({
           where: {reportId: updated.id},

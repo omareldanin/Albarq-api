@@ -40,6 +40,8 @@ model User {
   employeeWallets        EmployeeWallet[]
   clientLoans            ClientLoan[] @relation("ClientLoanCreatedBy")
   deletedClientLoans ClientLoan[] @relation("ClientLoanDeletedBy")
+  branchLoans        BranchLoan[] @relation("BranchLoanCreatedBy")
+  deletedBranchLoans BranchLoan[] @relation("BranchLoanDeletedBy")
   reviewedReportRequests ClientReportRequest[]
   /// Branches whose طلبات الحساب this user last opened or closed.
   reportRequestsToggledBranches Branch[] @relation("BranchReportRequestsToggle")
@@ -234,6 +236,7 @@ model Branch {
   targetTransactions     Transaction[]              @relation("TransactionTargetBranch")
   dailyProfits           DailyProfit[]
   employeeWallets        EmployeeWallet[]
+  walletLoans            BranchLoan[]
 
   @@unique([name, companyId])
   @@index([companyId])
@@ -431,6 +434,7 @@ model Company {
   employeeWallets           EmployeeWallet[]
   receivingReports          ReceivingReport[]
   clientLoans               ClientLoan[]
+  branchLoans               BranchLoan[]
   clientReportRequests      ClientReportRequest[]
 }
 
@@ -757,6 +761,11 @@ model Report {
   activeProfit            Boolean              @default(false)
   /// Client loans deducted from this delivered client report.
   loansDeduction          Float                @default(0)
+  /// Amounts received from the client (wallet credits) added to this delivered client report.
+  clientCredits           Float                @default(0)
+  /// Wallet payouts to / receipts from the branch deducted from this branch report
+  /// (receipts from صادر, payouts from وارد).
+  branchDeduction         Float                @default(0)
   branchReport            BranchReport?
   clientReport            ClientReport?
   companyReport           CompanyReport?
@@ -771,6 +780,8 @@ model Report {
   transaction             Transaction?
   settledLoans            ClientLoan[]         @relation("ClientLoanReport")
   releasedLoans           ClientLoan[]         @relation("ClientLoanReleasedReport")
+  settledBranchLoans      BranchLoan[]         @relation("BranchLoanReport")
+  releasedBranchLoans     BranchLoan[]         @relation("BranchLoanReleasedReport")
 
   @@index([type])
   @@index([employeeId])
@@ -1084,6 +1095,7 @@ model Transaction {
   report         Report?         @relation(fields: [reportId], references: [id])
   employeeWallet EmployeeWallet? @relation(fields: [employeeWalletId], references: [id], onDelete: Restrict)
   clientLoan     ClientLoan?
+  branchLoan     BranchLoan?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1212,6 +1224,8 @@ model ClientLoan {
   id               Int         @id @default(autoincrement())
   companyId        Int
   clientId         Int
+  /// LOAN = سلفة paid to the client; CREDIT = amount received from the client.
+  kind             ClientLoanKind @default(LOAN)
   amount           Float
   note             String      @default("")
   transactionId    Int         @unique
@@ -1252,6 +1266,8 @@ model ClientReportRequest {
   ordersCount   Int                 @default(0)
   clientNet     Float               @default(0)
   loansTotal    Float               @default(0)
+  /// Open amounts received from the client, added to its due.
+  creditsTotal  Float               @default(0)
   reviewedById  Int?
   reviewedAt    DateTime?
   rejectReason  String?
@@ -1286,6 +1302,58 @@ enum ReportReceiveMethod {
 enum AdminRole {
   ADMIN
   ADMIN_ASSISTANT
+}
+
+/// صرف لفرع / استلام من فرع through an employee wallet (القاصة).
+/// Main-branch wallets' entries are deducted from the branch's next report drawn by the main
+/// branch: receipts from its صادر report, payouts from its وارد report. Other branches' wallets
+/// deal with their child branches; their entries are recorded only.
+model BranchLoan {
+  id               Int            @id @default(autoincrement())
+  companyId        Int
+  /// The other branch.
+  branchId         Int
+  kind             BranchLoanKind
+  amount           Float
+  note             String         @default("")
+  /// Made from a main-branch wallet: deducted from the branch's next report.
+  deductible       Boolean        @default(false)
+  transactionId    Int            @unique
+  /// Branch report that deducted it.
+  reportId         Int?
+  /// Report that deducted it before that report was deleted; used to restore it.
+  releasedReportId Int?
+  settledAt        DateTime?
+  createdById      Int?
+  createdAt        DateTime       @default(now())
+  deleted          Boolean        @default(false)
+  deletedAt        DateTime?
+  deletedById      Int?
+  company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch           Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  transaction      Transaction    @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  report           Report?        @relation("BranchLoanReport", fields: [reportId], references: [id], onDelete: SetNull)
+  releasedReport   Report?        @relation("BranchLoanReleasedReport", fields: [releasedReportId], references: [id], onDelete: SetNull)
+  createdBy        User?          @relation("BranchLoanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedBy        User?          @relation("BranchLoanDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, branchId, kind, reportId])
+  @@index([reportId])
+  @@index([releasedReportId])
+}
+
+/// TO_BRANCH: the wallet pays the branch (deducted from its وارد report).
+/// FROM_BRANCH: the wallet receives from the branch (deducted from its صادر report).
+enum BranchLoanKind {
+  TO_BRANCH
+  FROM_BRANCH
+}
+
+/// LOAN: cash paid to a client (سلفة), deducted from its next delivered report.
+/// CREDIT: cash received from a client into a wallet, added to its next delivered report.
+enum ClientLoanKind {
+  LOAN
+  CREDIT
 }
 
 enum TransactionType {
