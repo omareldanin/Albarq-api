@@ -9,6 +9,8 @@ import {OrdersFiltersType} from "../orders/orders.dto";
 import {fromExternalCode} from "../../lib/governerates";
 import {governorateArabicNames} from "../locations/locations.repository";
 import {findOrCreateExternalClient} from "./externalClient";
+import {Logger} from "../../lib/logger";
+import {externalOrdersLog} from "../../lib/externalOrdersLogger";
 
 const ordersRepository = new OrdersRepository();
 const branchesRepository = new BranchesRepository();
@@ -145,6 +147,8 @@ export class OrdersService {
   createOrderV2 = async (data: {
     loggedInUser: loggedInUserType;
     orderOrOrdersData: ShipmentType[];
+    /** For the log lines of this call (logs/external-orders.log). */
+    requestId?: string;
   }) => {
     const acceptedShipments: any[] = [];
     const rejectedShipments: any[] = [];
@@ -223,8 +227,17 @@ export class OrdersService {
 
         let branchID = undefined;
 
+        // No locations at all for the governorate would otherwise fail with a TypeError.
+        const locationID = match?.id ?? locations[0]?.id;
+        if (!locationID) {
+          throw new AppError(
+            `لا توجد مناطق مسجلة لمحافظة ${governorateArabicNames[governorate]}`,
+            400,
+          );
+        }
+
         const branch = await branchesRepository.getBranchByLocation({
-          locationID: match?.id || locations[0].id,
+          locationID,
         });
 
         if (!branch) {
@@ -251,7 +264,7 @@ export class OrdersService {
           storeID: storeId,
           loggedInUser: data.loggedInUser,
           orderData: {...order},
-          locationID: match?.id || locations[0].id,
+          locationID,
         });
 
         acceptedShipments.push({
@@ -261,6 +274,24 @@ export class OrdersService {
           airway_bill_number: (order as any).airway_bill_number || null,
         });
       } catch (error: any) {
+        // AppError = a known reason (bad code, no branch…); anything else is a bug or a DB error.
+        const unexpected = !(error instanceof AppError);
+        externalOrdersLog.log(unexpected ? "error" : "warn", "shipment.rejected", {
+          request_id: data.requestId,
+          company_id: data.loggedInUser.id,
+          shipment_number: order.shipment_number,
+          shipment_id: order.shipment_id,
+          reason: error?.message ?? "Processing error",
+          unexpected,
+          stack: unexpected ? error?.stack : undefined,
+          shipment: order,
+        });
+        if (unexpected) {
+          Logger.error(
+            `POST /shipments/create shipment ${order.shipment_number} [request ${data.requestId}] [company ${data.loggedInUser.id}]: ${error?.message}`,
+            {stack: error?.stack},
+          );
+        }
         rejectedShipments.push({
           shipment_number: order.shipment_number,
           shipment_id: order.shipment_id || null,

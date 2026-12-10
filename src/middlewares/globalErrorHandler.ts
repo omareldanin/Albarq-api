@@ -160,7 +160,7 @@ const sendErrorProd = (err: AppError, res: Response) => {
 
 export default (
     err: AppError,
-    _req: Request,
+    req: Request,
     res: Response,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-unused-vars
     _next: NextFunction
@@ -202,5 +202,9 @@ export default (
         sendErrorProd(error, res);
     }
 
-    Logger.error(err.message, { stack: err.stack });
+    // Which request failed, and for whom, so errors can be traced to an endpoint.
+    const user = res.locals?.user as { id?: number } | undefined;
+    Logger.error(`${req.method} ${req.originalUrl}${user?.id ? ` [user ${user.id}]` : ""} — ${err.message}`, {
+        stack: err.stack
+    });
 };

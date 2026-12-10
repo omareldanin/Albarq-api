@@ -134,7 +134,7 @@ const sendErrorProd = (err, res) => {
         });
     }
 };
-exports.default = (err, _req, res, 
+exports.default = (err, req, res, 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-unused-vars
 _next) => {
     // console.log(err.stack);
@@ -165,6 +165,10 @@ _next) => {
         }
         sendErrorProd(error, res);
     }
-    logger_1.Logger.error(err.message, { stack: err.stack });
+    // Which request failed, and for whom, so errors can be traced to an endpoint.
+    const user = res.locals?.user;
+    logger_1.Logger.error(`${req.method} ${req.originalUrl}${user?.id ? ` [user ${user.id}]` : ""} — ${err.message}`, {
+        stack: err.stack
+    });
 };
 //# sourceMappingURL=globalErrorHandler.js.map

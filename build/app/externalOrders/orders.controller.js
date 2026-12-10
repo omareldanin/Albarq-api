@@ -10,6 +10,9 @@ const orders_dto_2 = require("./orders.dto");
 const orders_service_1 = require("./orders.service");
 const db_1 = require("../../database/db");
 const zod_1 = __importDefault(require("zod"));
+const node_crypto_1 = require("node:crypto");
+const logger_1 = require("../../lib/logger");
+const externalOrdersLogger_1 = require("../../lib/externalOrdersLogger");
 const ordersService = new orders_service_1.OrdersService();
 class OrdersController {
     createOrder = (0, catchAsync_1.catchAsync)(async (req, res) => {
@@ -48,17 +51,68 @@ class OrdersController {
     });
     createOrderV2 = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const loggedInUser = res.locals.user;
-        console.log("---------------------------------------------//");
-        console.log("req.body", req.body);
-        console.log("---------------------------------------------//");
-        const orders = zod_1.default
-            .array(orders_dto_2.ShipmentSchema)
-            .parse(req.body.shipments);
-        const { acceptedShipments, rejectedShipments } = await ordersService.createOrderV2({
-            loggedInUser: loggedInUser,
-            orderOrOrdersData: orders,
+        // Ties the log lines of this call together; also returned to the partner.
+        const requestId = (0, node_crypto_1.randomUUID)();
+        const startedAt = Date.now();
+        const companyId = loggedInUser.id;
+        const shipments = req.body?.shipments;
+        externalOrdersLogger_1.externalOrdersLog.info("shipments.request", {
+            request_id: requestId,
+            company_id: companyId,
+            count: Array.isArray(shipments) ? shipments.length : null,
+            shipment_numbers: Array.isArray(shipments)
+                ? shipments
+                    .slice(0, 100)
+                    .map((shipment) => shipment
+                    ?.shipment_number)
+                : undefined,
+        });
+        const parsed = zod_1.default.array(orders_dto_2.ShipmentSchema).safeParse(shipments);
+        if (!parsed.success) {
+            const issues = parsed.error.issues.slice(0, 20).map((issue) => ({
+                path: issue.path.join("."),
+                message: issue.message,
+            }));
+            externalOrdersLogger_1.externalOrdersLog.error("shipments.invalid", {
+                request_id: requestId,
+                company_id: companyId,
+                issues,
+                body: req.body,
+            });
+            logger_1.Logger.error(`POST /shipments/create invalid body [request ${requestId}] [company ${companyId}]: ${issues
+                .map((issue) => `${issue.path}: ${issue.message}`)
+                .join(" | ")}`);
+            // Same response as before (the global handler turns it into a 400).
+            throw parsed.error;
+        }
+        const orders = parsed.data;
+        let result;
+        try {
+            result = await ordersService.createOrderV2({
+                loggedInUser: loggedInUser,
+                orderOrOrdersData: orders,
+                requestId,
+            });
+        }
+        catch (error) {
+            externalOrdersLogger_1.externalOrdersLog.error("shipments.failed", {
+                request_id: requestId,
+                company_id: companyId,
+                error: error instanceof Error ? error.message : String(error),
+                stack: error instanceof Error ? error.stack : undefined,
+            });
+            throw error;
+        }
+        const { acceptedShipments, rejectedShipments } = result;
+        externalOrdersLogger_1.externalOrdersLog.info("shipments.done", {
+            request_id: requestId,
+            company_id: companyId,
+            accepted: acceptedShipments.length,
+            rejected: rejectedShipments.length,
+            ms: Date.now() - startedAt,
         });
         res.status(200).json({
+            request_id: requestId,
             success: acceptedShipments.length > 0,
             message: acceptedShipments.length > 0
                 ? `${acceptedShipments.length} shipment(s) processed successfully`

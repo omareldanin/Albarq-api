@@ -12,6 +12,9 @@ import {
 import {OrdersService} from "./orders.service";
 import {prisma} from "../../database/db";
 import z from "zod";
+import {randomUUID} from "node:crypto";
+import {Logger} from "../../lib/logger";
+import {externalOrdersLog} from "../../lib/externalOrdersLogger";
 
 const ordersService = new OrdersService();
 
@@ -57,23 +60,77 @@ export class OrdersController {
 
   createOrderV2 = catchAsync(async (req, res) => {
     const loggedInUser = res.locals.user as loggedInUserType;
-    console.log("---------------------------------------------//");
+    // Ties the log lines of this call together; also returned to the partner.
+    const requestId = randomUUID();
+    const startedAt = Date.now();
+    const companyId = loggedInUser.id;
+    const shipments: unknown = req.body?.shipments;
 
-    console.log("req.body", req.body);
+    externalOrdersLog.info("shipments.request", {
+      request_id: requestId,
+      company_id: companyId,
+      count: Array.isArray(shipments) ? shipments.length : null,
+      shipment_numbers: Array.isArray(shipments)
+        ? shipments
+            .slice(0, 100)
+            .map(
+              (shipment) =>
+                (shipment as {shipment_number?: unknown} | null)
+                  ?.shipment_number,
+            )
+        : undefined,
+    });
 
-    console.log("---------------------------------------------//");
+    const parsed = z.array(ShipmentSchema).safeParse(shipments);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.slice(0, 20).map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      }));
+      externalOrdersLog.error("shipments.invalid", {
+        request_id: requestId,
+        company_id: companyId,
+        issues,
+        body: req.body,
+      });
+      Logger.error(
+        `POST /shipments/create invalid body [request ${requestId}] [company ${companyId}]: ${issues
+          .map((issue) => `${issue.path}: ${issue.message}`)
+          .join(" | ")}`,
+      );
+      // Same response as before (the global handler turns it into a 400).
+      throw parsed.error;
+    }
+    const orders: ShipmentType[] = parsed.data;
 
-    const orders: ShipmentType[] = z
-      .array(ShipmentSchema)
-      .parse(req.body.shipments);
-
-    const {acceptedShipments, rejectedShipments} =
-      await ordersService.createOrderV2({
+    let result: Awaited<ReturnType<typeof ordersService.createOrderV2>>;
+    try {
+      result = await ordersService.createOrderV2({
         loggedInUser: loggedInUser,
         orderOrOrdersData: orders,
+        requestId,
       });
+    } catch (error) {
+      externalOrdersLog.error("shipments.failed", {
+        request_id: requestId,
+        company_id: companyId,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      throw error;
+    }
+    const {acceptedShipments, rejectedShipments} = result;
+
+    externalOrdersLog.info("shipments.done", {
+      request_id: requestId,
+      company_id: companyId,
+      accepted: acceptedShipments.length,
+      rejected: rejectedShipments.length,
+      ms: Date.now() - startedAt,
+    });
 
     res.status(200).json({
+      request_id: requestId,
       success: acceptedShipments.length > 0,
       message:
         acceptedShipments.length > 0

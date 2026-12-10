@@ -8,6 +8,8 @@ const AppError_1 = require("../../lib/AppError");
 const governerates_1 = require("../../lib/governerates");
 const locations_repository_1 = require("../locations/locations.repository");
 const externalClient_1 = require("./externalClient");
+const logger_1 = require("../../lib/logger");
+const externalOrdersLogger_1 = require("../../lib/externalOrdersLogger");
 const ordersRepository = new orders_repository_1.OrdersRepository();
 const branchesRepository = new branches_repository_1.BranchesRepository();
 class OrdersService {
@@ -164,8 +166,13 @@ class OrdersService {
                     match = locations.find((l) => l.name === locations_repository_1.governorateArabicNames[governorate]);
                 }
                 let branchID = undefined;
+                // No locations at all for the governorate would otherwise fail with a TypeError.
+                const locationID = match?.id ?? locations[0]?.id;
+                if (!locationID) {
+                    throw new AppError_1.AppError(`لا توجد مناطق مسجلة لمحافظة ${locations_repository_1.governorateArabicNames[governorate]}`, 400);
+                }
                 const branch = await branchesRepository.getBranchByLocation({
-                    locationID: match?.id || locations[0].id,
+                    locationID,
                 });
                 if (!branch) {
                     throw new AppError_1.AppError("لا يوجد فرع مرتبط بالموقع", 500);
@@ -184,7 +191,7 @@ class OrdersService {
                     storeID: storeId,
                     loggedInUser: data.loggedInUser,
                     orderData: { ...order },
-                    locationID: match?.id || locations[0].id,
+                    locationID,
                 });
                 acceptedShipments.push({
                     shipment_number: order.shipment_number,
@@ -194,6 +201,21 @@ class OrdersService {
                 });
             }
             catch (error) {
+                // AppError = a known reason (bad code, no branch…); anything else is a bug or a DB error.
+                const unexpected = !(error instanceof AppError_1.AppError);
+                externalOrdersLogger_1.externalOrdersLog.log(unexpected ? "error" : "warn", "shipment.rejected", {
+                    request_id: data.requestId,
+                    company_id: data.loggedInUser.id,
+                    shipment_number: order.shipment_number,
+                    shipment_id: order.shipment_id,
+                    reason: error?.message ?? "Processing error",
+                    unexpected,
+                    stack: unexpected ? error?.stack : undefined,
+                    shipment: order,
+                });
+                if (unexpected) {
+                    logger_1.Logger.error(`POST /shipments/create shipment ${order.shipment_number} [request ${data.requestId}] [company ${data.loggedInUser.id}]: ${error?.message}`, { stack: error?.stack });
+                }
                 rejectedShipments.push({
                     shipment_number: order.shipment_number,
                     shipment_id: order.shipment_id || null,
