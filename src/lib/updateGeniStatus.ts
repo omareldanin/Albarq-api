@@ -143,7 +143,6 @@ export async function sendStatusUpdateToJenni(
       },
     ],
   };
-  console.log("payload", payload);
 
   const post = async (bearer: string) => {
     const {gotScraping} = await import("got-scraping");

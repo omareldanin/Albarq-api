@@ -85,6 +85,7 @@ exports.GOVERNORATE_TO_EXTERNAL = {
     ],
     [Governorate.MUTHANNA]: [
         { code: "MTH", globalName: "MUTHANNA", arabicName: "المثنى" },
+        { code: "SAM", globalName: "MUTHANNA", arabicName: "المثنى" },
     ],
     [Governorate.NAJAF]: [
         { code: "NJF", globalName: "NAJAF", arabicName: "النجف" },
