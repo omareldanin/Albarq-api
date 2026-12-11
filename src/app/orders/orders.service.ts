@@ -829,6 +829,15 @@ export class OrdersService {
     }
 
     if (
+      oldOrderData.status !== "READY_TO_SEND" &&
+      oldOrderData.status !== "REGISTERED" &&
+      data.loggedInUser.role === "DELIVERY_AGENT" &&
+      data.orderData.status === "WITH_RECEIVING_AGENT"
+    ) {
+      throw new AppError("ليس مصرح لك استلام هذا الطلب", 403);
+    }
+
+    if (
       data.orderData.totalCost &&
       !data.loggedInUser.mainRepository &&
       oldOrderData.status !== "READY_TO_SEND" &&

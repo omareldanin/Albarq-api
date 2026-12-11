@@ -633,6 +633,12 @@ class OrdersService {
             (data.loggedInUser.role === "RECEIVING_AGENT" || receivesFromClient)) {
             throw new AppError_1.AppError("لقد تم اضافه هذا الطلب مسبقا", 403);
         }
+        if (oldOrderData.status !== "READY_TO_SEND" &&
+            oldOrderData.status !== "REGISTERED" &&
+            data.loggedInUser.role === "DELIVERY_AGENT" &&
+            data.orderData.status === "WITH_RECEIVING_AGENT") {
+            throw new AppError_1.AppError("ليس مصرح لك استلام هذا الطلب", 403);
+        }
         if (data.orderData.totalCost &&
             !data.loggedInUser.mainRepository &&
             oldOrderData.status !== "READY_TO_SEND" &&
