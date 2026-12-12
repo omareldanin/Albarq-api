@@ -110,6 +110,7 @@ export class EmployeesController {
     const updatedEmployee = await employeesService.updateEmployee({
       params,
       employeeData: employeeData,
+      loggedInUserID: (res.locals.user as loggedInUserType).id,
     });
 
     res.status(200).json({

@@ -87,6 +87,7 @@ class EmployeesController {
         const updatedEmployee = await employeesService.updateEmployee({
             params,
             employeeData: employeeData,
+            loggedInUserID: res.locals.user.id,
         });
         res.status(200).json({
             status: "success",

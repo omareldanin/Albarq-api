@@ -4,11 +4,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthController = void 0;
+const client_1 = require("@prisma/client");
 const bcrypt_1 = __importDefault(require("bcrypt"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const config_1 = require("../../config");
+const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
 const catchAsync_1 = require("../../lib/catchAsync");
+const sessions_1 = require("../../lib/sessions");
 const sendNotification_1 = require("../notifications/helpers/sendNotification");
 const users_repository_1 = require("../users/users.repository");
 const auth_dto_1 = require("./auth.dto");
@@ -45,6 +48,7 @@ class AuthController {
             type: returnedUser.type,
             clientId: returnedUser.clientId,
             repository: returnedUser.repository,
+            sv: returnedUser.sessionVersion,
         }, config_1.env.ACCESS_TOKEN_SECRET, { expiresIn: config_1.env.ACCESS_TOKEN_EXPIRES_IN });
         const refreshToken = jsonwebtoken_1.default.sign({
             id: returnedUser?.id,
@@ -116,6 +120,7 @@ class AuthController {
                 type: user.type,
                 clientId: user.clientId,
                 repository: user.repository,
+                sv: user.sessionVersion,
                 parentBranchId: user.parentBranchId,
                 showTreatury: user.showTreatury,
             }, config_1.env.ACCESS_TOKEN_SECRET, { expiresIn: config_1.env.ACCESS_TOKEN_EXPIRES_IN });
@@ -165,9 +170,26 @@ class AuthController {
             status: "success",
         });
     });
+    /** A manager signs a user out on every device (now, not at token expiry). */
     signoutUser = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const userID = +req.params.userID;
-        await authModel.signoutUser(userID);
+        const loggedInUser = res.locals.user;
+        if (!Object.keys(client_1.AdminRole).includes(loggedInUser.role)) {
+            const target = Number.isInteger(userID)
+                ? await db_1.prisma.user.findUnique({
+                    where: { id: userID },
+                    select: {
+                        employee: { select: { companyId: true } },
+                        client: { select: { companyId: true } },
+                    },
+                })
+                : null;
+            const companyID = target?.employee?.companyId ?? target?.client?.companyId;
+            if (!companyID || companyID !== loggedInUser.companyID) {
+                throw new AppError_1.AppError("المستخدم غير موجود", 404);
+            }
+        }
+        await (0, sessions_1.revokeUserSessions)(userID);
         res.status(200).json({
             status: "success",
         });

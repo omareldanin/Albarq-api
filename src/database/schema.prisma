@@ -17,6 +17,8 @@ model User {
   password               String
   fcm                    String                @default("")
   refreshTokens          String[]
+  /// Raised to sign the user out everywhere; login tokens carry it as `sv`.
+  sessionVersion         Int                   @default(0)
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
   admin                  Admin?

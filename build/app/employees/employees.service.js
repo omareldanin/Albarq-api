@@ -42,6 +42,7 @@ const branches_repository_1 = require("../branches/branches.repository");
 const sendNotification_1 = require("../notifications/helpers/sendNotification");
 const employees_repository_1 = require("./employees.repository");
 const db_1 = require("../../database/db");
+const sessions_1 = require("../../lib/sessions");
 const employeesRepository = new employees_repository_1.EmployeesRepository();
 const branchesRepository = new branches_repository_1.BranchesRepository();
 class EmployeesService {
@@ -201,6 +202,16 @@ class EmployeesService {
             // companyID: companyID,
             employeeData: data.employeeData,
         });
+        // New login details: sign the employee out on every device, so the app
+        // asks for the new ones. (Not when editing your own account.)
+        const credentialsChanged = !!data.employeeData.password ||
+            (data.employeeData.username !== undefined &&
+                data.employeeData.username !== oldEmployee?.username) ||
+            (data.employeeData.phone !== undefined &&
+                data.employeeData.phone !== oldEmployee?.phone);
+        if (credentialsChanged && data.loggedInUserID !== data.params.employeeID) {
+            await (0, sessions_1.revokeUserSessions)(data.params.employeeID);
+        }
         // Send notification to the company manager if the delviery agent name is updated
         if (data.employeeData.name &&
             (updatedEmployee?.role === "DELIVERY_AGENT" ||
@@ -222,12 +233,16 @@ class EmployeesService {
         await employeesRepository.deleteEmployee({
             employeeID: data.params.employeeID,
         });
+        // The user row is gone: refuse their tokens right away
+        await (0, sessions_1.markUserGone)(data.params.employeeID);
     };
     deactivateEmployee = async (data) => {
         await employeesRepository.deactivateEmployee({
             employeeID: data.params.employeeID,
             deletedByID: data.loggedInUser.id,
         });
+        // Deleted employees can't sign in; end the sessions they already have
+        await (0, sessions_1.revokeUserSessions)(data.params.employeeID);
     };
     reactivateEmployee = async (data) => {
         await employeesRepository.reactivateEmployee({

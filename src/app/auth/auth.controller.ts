@@ -1,8 +1,11 @@
+import {AdminRole} from "@prisma/client";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import {env} from "../../config";
+import {prisma} from "../../database/db";
 import {AppError} from "../../lib/AppError";
 import {catchAsync} from "../../lib/catchAsync";
+import {revokeUserSessions} from "../../lib/sessions";
 import type {loggedInUserType} from "../../types/user";
 import {sendNotification} from "../notifications/helpers/sendNotification";
 import {UsersRepository} from "../users/users.repository";
@@ -57,6 +60,7 @@ export class AuthController {
         type: returnedUser.type,
         clientId: returnedUser.clientId,
         repository: returnedUser.repository,
+        sv: returnedUser.sessionVersion,
       } as loggedInUserType,
       env.ACCESS_TOKEN_SECRET as string,
       {expiresIn: env.ACCESS_TOKEN_EXPIRES_IN},
@@ -159,6 +163,7 @@ export class AuthController {
           type: user.type,
           clientId: user.clientId,
           repository: user.repository,
+          sv: user.sessionVersion,
           parentBranchId: user.parentBranchId,
           showTreatury: user.showTreatury,
         } as loggedInUserType,
@@ -219,9 +224,26 @@ export class AuthController {
     });
   });
 
+  /** A manager signs a user out on every device (now, not at token expiry). */
   signoutUser = catchAsync(async (req, res) => {
     const userID = +req.params.userID;
-    await authModel.signoutUser(userID);
+    const loggedInUser = res.locals.user as loggedInUserType;
+    if (!Object.keys(AdminRole).includes(loggedInUser.role)) {
+      const target = Number.isInteger(userID)
+        ? await prisma.user.findUnique({
+            where: {id: userID},
+            select: {
+              employee: {select: {companyId: true}},
+              client: {select: {companyId: true}},
+            },
+          })
+        : null;
+      const companyID = target?.employee?.companyId ?? target?.client?.companyId;
+      if (!companyID || companyID !== loggedInUser.companyID) {
+        throw new AppError("المستخدم غير موجود", 404);
+      }
+    }
+    await revokeUserSessions(userID);
     res.status(200).json({
       status: "success",
     });

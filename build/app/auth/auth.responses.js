@@ -4,6 +4,7 @@ exports.userReform = exports.userSelect = void 0;
 exports.userSelect = {
     id: true,
     password: true,
+    sessionVersion: true,
     username: true,
     name: true,
     admin: {
@@ -71,6 +72,7 @@ const userReform = (user) => {
         id: user.id,
         username: user.username,
         password: user.password,
+        sessionVersion: user.sessionVersion,
         name: user.name,
         clientId: user.employee?.clientId,
         companyID: user.employee?.company.id || user.client?.company.id || null,

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { NextFunction, Request, Response } from "express";
 import type { ZodError } from "zod";
 import { env } from "../config";
-import { AppError } from "../lib/AppError";
+import { AppError, SESSION_ENDED } from "../lib/AppError";
 import { Logger } from "../lib/logger";
 
 const handlePrismaError = (err: Prisma.PrismaClientKnownRequestError) => {
@@ -96,7 +96,7 @@ const handlePrismaError = (err: Prisma.PrismaClientKnownRequestError) => {
 const handleJWTError = (_err: Error) => {
     // const message = err.message;
     const message = "الرجاء تسجيل الدخول مرة أخرى";
-    return new AppError(message, 401);
+    return new AppError(message, 401, SESSION_ENDED);
 };
 
 const handleZODError = (err: ZodError) => {
@@ -133,6 +133,7 @@ const sendErrorDev = (err: AppError & Error, res: Response) => {
         status: err.status,
         error: err,
         message: err.message,
+        ...(err.code ? { code: err.code } : {}),
         stack: err.stack
     });
 };
@@ -142,7 +143,8 @@ const sendErrorProd = (err: AppError, res: Response) => {
     if (err.isOperational) {
         res.status(err.statusCode).json({
             status: err.status,
-            message: err.message
+            message: err.message,
+            ...(err.code ? { code: err.code } : {})
         });
 
         // Programming or other unknown error: don't leak error details

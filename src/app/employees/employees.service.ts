@@ -12,6 +12,7 @@ import type {
 } from "./employees.dto";
 import {EmployeesRepository} from "./employees.repository";
 import {prisma} from "../../database/db";
+import {markUserGone, revokeUserSessions} from "../../lib/sessions";
 
 const employeesRepository = new EmployeesRepository();
 const branchesRepository = new BranchesRepository();
@@ -188,6 +189,8 @@ export class EmployeesService {
       employeeID: number;
     };
     employeeData: EmployeeUpdateType;
+    /** Who is editing: editing your own account keeps your session. */
+    loggedInUserID?: number;
   }) => {
     const oldEmployee = await employeesRepository.getEmployee({
       employeeID: data.params.employeeID,
@@ -217,6 +220,18 @@ export class EmployeesService {
       // companyID: companyID,
       employeeData: data.employeeData,
     });
+
+    // New login details: sign the employee out on every device, so the app
+    // asks for the new ones. (Not when editing your own account.)
+    const credentialsChanged =
+      !!data.employeeData.password ||
+      (data.employeeData.username !== undefined &&
+        data.employeeData.username !== oldEmployee?.username) ||
+      (data.employeeData.phone !== undefined &&
+        data.employeeData.phone !== oldEmployee?.phone);
+    if (credentialsChanged && data.loggedInUserID !== data.params.employeeID) {
+      await revokeUserSessions(data.params.employeeID);
+    }
 
     // Send notification to the company manager if the delviery agent name is updated
     if (
@@ -248,6 +263,8 @@ export class EmployeesService {
     await employeesRepository.deleteEmployee({
       employeeID: data.params.employeeID,
     });
+    // The user row is gone: refuse their tokens right away
+    await markUserGone(data.params.employeeID);
   };
 
   deactivateEmployee = async (data: {
@@ -260,6 +277,8 @@ export class EmployeesService {
       employeeID: data.params.employeeID,
       deletedByID: data.loggedInUser.id,
     });
+    // Deleted employees can't sign in; end the sessions they already have
+    await revokeUserSessions(data.params.employeeID);
   };
 
   reactivateEmployee = async (data: {

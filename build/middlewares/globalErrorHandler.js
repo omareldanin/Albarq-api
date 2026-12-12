@@ -79,7 +79,7 @@ const handlePrismaError = (err) => {
 const handleJWTError = (_err) => {
     // const message = err.message;
     const message = "الرجاء تسجيل الدخول مرة أخرى";
-    return new AppError_1.AppError(message, 401);
+    return new AppError_1.AppError(message, 401, AppError_1.SESSION_ENDED);
 };
 const handleZODError = (err) => {
     // const message = `${err.issues[0].path[0]}: ${err.issues[0].message}`;
@@ -112,6 +112,7 @@ const sendErrorDev = (err, res) => {
         status: err.status,
         error: err,
         message: err.message,
+        ...(err.code ? { code: err.code } : {}),
         stack: err.stack
     });
 };
@@ -120,7 +121,8 @@ const sendErrorProd = (err, res) => {
     if (err.isOperational) {
         res.status(err.statusCode).json({
             status: err.status,
-            message: err.message
+            message: err.message,
+            ...(err.code ? { code: err.code } : {})
         });
         // Programming or other unknown error: don't leak error details
     }

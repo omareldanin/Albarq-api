@@ -42,4 +42,6 @@ export type loggedInUserType = {
   permissions: Permission[];
   /** Employee of an API-only partner company: may only use the auth and integration endpoints. */
   apiOnly?: boolean;
+  /** Session version the token was issued with (see lib/sessions). */
+  sv?: number;
 } & (AdminUserType | NonAdminUserType);
