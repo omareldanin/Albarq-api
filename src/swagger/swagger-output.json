@@ -8875,7 +8875,7 @@
         "tags": [
           "Client Processing"
         ],
-        "description": "Client processes an order in PROCESSING: sets processingStatus=processed, clientNotes, and a new first phone for CHANGE_PHONE, then adds an ORDER_PROCESS timeline entry and notifies the delivery agent and inquiry employees. The order status is not changed.",
+        "description": "Client processes an order in PROCESSING: sets processingStatus=processed and clientNotes, then adds an ORDER_PROCESS timeline entry and notifies the delivery agent and inquiry employees. CHANGE_PHONE does not change the numbers: it saves pendingPhone and asks the order\\'s inquiry employees (or else its branch / company managers) to approve it. The order status is not changed.",
         "parameters": [
           {
             "name": "orderID",
@@ -8929,6 +8929,65 @@
                   "phone": {
                     "type": "string",
                     "description": "Required for CHANGE_PHONE, 07XXXXXXXXX"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/client-processing/orders/{orderID}/phone-change": {
+      "patch": {
+        "tags": [
+          "Client Processing"
+        ],
+        "description": "Approve or refuse the new phone number a client asked for (pendingPhone). Allowed for the order\\'s inquiry employees, company managers and the branch manager of the order or client branch. Approve: the number becomes the first phone and the delivery agent and client are notified. Refuse: the order goes back to processingStatus=not_processed and the client is notified.",
+        "parameters": [
+          {
+            "name": "orderID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Not one of the order's reviewers"
+          },
+          "409": {
+            "description": "No pending phone change (already reviewed or replaced)"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
                   }
                 }
               }

@@ -16,6 +16,7 @@ export class NotificationsRepository {
         content: data.content,
         receiptNumber: data.orderId ? data.orderId : undefined,
         type: data.type,
+        kind: data.kind,
         user: {
           connect: {
             id: data.userID,

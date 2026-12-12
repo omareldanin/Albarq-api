@@ -35,7 +35,16 @@ export const ClientProcessingListSchema = z.object({
     size: numericInput.pipe(z.coerce.number().int().min(1).max(50)).default(10)
 });
 
+/** An inquiry employee / manager decides on a client's new phone number. */
+export const PhoneChangeReviewSchema = z
+    .object({
+        decision: z.enum(["approve", "reject"]),
+        reason: z.string().trim().max(200).optional()
+    })
+    .strict();
+
 export const ClientProcessingParamsSchema = z.object({ orderID: z.string().trim().min(1).max(64) });
 
 export type ClientProcessOrderType = z.infer<typeof ClientProcessOrderSchema>;
 export type ClientProcessingListType = z.infer<typeof ClientProcessingListSchema>;
+export type PhoneChangeReviewType = z.infer<typeof PhoneChangeReviewSchema>;

@@ -512,6 +512,10 @@ model Order {
   pdfId                   Int?
   receivedAt              DateTime?
   clientNotes             String           @default("")
+  /// Number the client asked to switch to (processing «تغيير رقم الهاتف»). The
+  /// order keeps its numbers until an inquiry employee or a manager approves.
+  pendingPhone            String?
+  pendingPhoneAt          DateTime?
   branchDeliveryCost      Float            @default(0)
   shipment_number         String?
   employeeReportId        Int?
@@ -1008,6 +1012,9 @@ model Notification {
   createdAt     DateTime     @default(now())
   receiptNumber String?
   type          OrderStatus?
+  /// Notifications that need an action get their own look in the apps, e.g.
+  /// PHONE_CHANGE_REQUEST (approve / reject a client's new phone number).
+  kind          String?
   user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, seen, id(sort: Desc)])

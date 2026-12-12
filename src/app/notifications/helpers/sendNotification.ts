@@ -65,6 +65,7 @@ export const sendNotification = async (data: NotificationCreateType) => {
           chatId: data.chatId || null,
           receiptNumber: data.receiptNumber || null,
           userId: data.userID || null,
+          kind: data.kind || null,
           notificationId: createdNotification ? createdNotification.id : null,
         },
       }),

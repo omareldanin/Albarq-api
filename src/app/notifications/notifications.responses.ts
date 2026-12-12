@@ -8,6 +8,7 @@ export const notificationSelect = {
   createdAt: true,
   receiptNumber: true,
   type: true,
+  kind: true,
   user: {
     select: {
       id: true,
@@ -30,6 +31,7 @@ export const notificationReform = (
     content: notification.content,
     seen: notification.seen,
     type: notification.type,
+    kind: notification.kind,
     createdAt: notification.createdAt,
     orderId: notification.receiptNumber,
     user: {

@@ -91,6 +91,8 @@ exports.orderStatusArabicNames = {
 };
 exports.orderSelect = {
     id: true,
+    pendingPhone: true,
+    pendingPhoneAt: true,
     totalCost: true,
     paidAmount: true,
     deliveryCost: true,

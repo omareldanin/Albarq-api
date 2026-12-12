@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ClientProcessingParamsSchema = exports.ClientProcessingListSchema = exports.ClientProcessOrderSchema = exports.clientProcessingActions = void 0;
+exports.ClientProcessingParamsSchema = exports.PhoneChangeReviewSchema = exports.ClientProcessingListSchema = exports.ClientProcessOrderSchema = exports.clientProcessingActions = void 0;
 const zod_1 = require("zod");
 // How the client handled an order the delivery agent put in processing.
 exports.clientProcessingActions = {
@@ -31,5 +31,12 @@ exports.ClientProcessingListSchema = zod_1.z.object({
     page: numericInput.pipe(zod_1.z.coerce.number().int().positive()).default(1),
     size: numericInput.pipe(zod_1.z.coerce.number().int().min(1).max(50)).default(10)
 });
+/** An inquiry employee / manager decides on a client's new phone number. */
+exports.PhoneChangeReviewSchema = zod_1.z
+    .object({
+    decision: zod_1.z.enum(["approve", "reject"]),
+    reason: zod_1.z.string().trim().max(200).optional()
+})
+    .strict();
 exports.ClientProcessingParamsSchema = zod_1.z.object({ orderID: zod_1.z.string().trim().min(1).max(64) });
 //# sourceMappingURL=clientProcessing.dto.js.map

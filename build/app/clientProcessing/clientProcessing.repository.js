@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ClientProcessingRepository = void 0;
+exports.ClientProcessingRepository = exports.PHONE_CHANGE_REQUEST = void 0;
 const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
 const logger_1 = require("../../lib/logger");
@@ -22,10 +22,17 @@ const processingOrderSelect = {
     notes: true,
     clientNotes: true,
     processingStatus: true,
+    pendingPhone: true,
     updatedAt: true,
     location: { select: { name: true } },
     store: { select: { name: true } },
 };
+/** Notification kind: an approver must accept or refuse a client's new number. */
+exports.PHONE_CHANGE_REQUEST = "PHONE_CHANGE_REQUEST";
+/** Shown in the order notes while the new number waits for approval. */
+const PHONE_PENDING_TEXT = "بانتظار موافقة خدمة العملاء على الرقم الجديد";
+/** Besides the order's inquiry employees, these roles can approve / refuse. */
+const PHONE_REVIEW_MANAGERS = ["COMPANY_MANAGER", "BRANCH_MANAGER"];
 const toEnglishDigits = (value) => value
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
@@ -127,6 +134,8 @@ class ClientProcessingRepository {
                 status: true,
                 recipientPhones: true,
                 deliveryAgentId: true,
+                companyId: true,
+                branchId: true,
             },
         });
         if (!order)
@@ -145,7 +154,8 @@ class ClientProcessingRepository {
         const message = [
             data.action === "OTHER" ? note : label,
             data.action !== "OTHER" ? note : null,
-            phone ? `الرقم الجديد: ${phone}` : null,
+            // The number appears in the notes once approved
+            phone ? PHONE_PENDING_TEXT : null,
         ]
             .filter(Boolean)
             .join(" - ");
@@ -156,13 +166,6 @@ class ClientProcessingRepository {
             note,
             phone,
         };
-        // The new number becomes the first phone; the other numbers are kept after it.
-        const phones = phone
-            ? [
-                phone,
-                ...order.recipientPhones.slice(1).filter((item) => item !== phone),
-            ]
-            : undefined;
         const date = new Date();
         await db_1.prisma.$transaction(async (tx) => {
             const updated = await tx.order.updateMany({
@@ -170,7 +173,10 @@ class ClientProcessingRepository {
                 data: {
                     processingStatus: "processed",
                     clientNotes: message,
-                    recipientPhones: phones,
+                    // The order keeps its numbers until the new one is approved. Any
+                    // other processing replaces a request still waiting.
+                    pendingPhone: phone,
+                    pendingPhoneAt: phone ? date : null,
                 },
             });
             if (updated.count === 0) {
@@ -190,14 +196,232 @@ class ClientProcessingRepository {
                 },
             });
         });
-        void this.notify(order, message);
+        if (phone)
+            void this.notifyPhoneRequest(order, phone);
+        else
+            void this.notify(order, message);
         return {
             orderID: order.id,
             processingStatus: "processed",
             clientNotes: message,
-            recipientPhones: phones ?? order.recipientPhones,
+            recipientPhones: order.recipientPhones,
+            pendingPhone: phone,
             clientProcessing: { ...entry, date },
         };
+    };
+    /**
+     * An inquiry employee of the order, or a company / branch manager, approves
+     * the client's new number (it becomes the first phone) or refuses it (the
+     * order goes back to the client's processing list).
+     */
+    reviewPhoneChange = async (user, orderID, data) => {
+        if (user.role !== "INQUIRY_EMPLOYEE" &&
+            !PHONE_REVIEW_MANAGERS.includes(user.role)) {
+            throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+        }
+        const order = await db_1.prisma.order.findFirst({
+            where: { id: orderID, companyId: user.companyID ?? -1, deleted: false },
+            select: {
+                id: true,
+                receiptNumber: true,
+                companyId: true,
+                branchId: true,
+                clientId: true,
+                deliveryAgentId: true,
+                recipientPhones: true,
+                pendingPhone: true,
+                clientNotes: true,
+                client: { select: { branchId: true } },
+            },
+        });
+        if (!order)
+            throw new AppError_1.AppError("الطلب غير موجود", 404);
+        if (!order.pendingPhone) {
+            throw new AppError_1.AppError("لا يوجد طلب تغيير رقم بانتظار الموافقة", 409);
+        }
+        if (user.role === "INQUIRY_EMPLOYEE") {
+            const reviewers = await this.orderInquiryEmployeeIDs(order.id, order.companyId);
+            if (!reviewers.includes(user.id)) {
+                throw new AppError_1.AppError("هذا الطلب ليس ضمن طلبات خدمة العملاء الخاصة بك", 403);
+            }
+        }
+        else if (user.role === "BRANCH_MANAGER" &&
+            user.branchId !== order.branchId &&
+            user.branchId !== order.client?.branchId) {
+            throw new AppError_1.AppError("هذا الطلب ليس ضمن فرعك", 403);
+        }
+        const phone = order.pendingPhone;
+        const approved = data.decision === "approve";
+        const reason = data.reason || null;
+        const outcome = approved
+            ? `الرقم الجديد: ${phone}`
+            : ["تم رفض الرقم الجديد", reason].filter(Boolean).join(": ");
+        // Replace the "waiting" part of the client's notes with the outcome
+        const clientNotes = order.clientNotes.includes(PHONE_PENDING_TEXT)
+            ? order.clientNotes.replace(PHONE_PENDING_TEXT, outcome)
+            : `${clientProcessing_dto_1.clientProcessingActions.CHANGE_PHONE} - ${outcome}`;
+        const date = new Date();
+        await db_1.prisma.$transaction(async (tx) => {
+            const updated = await tx.order.updateMany({
+                // Only the request that was reviewed (not one replaced meanwhile)
+                where: { id: order.id, deleted: false, pendingPhone: phone },
+                data: approved
+                    ? {
+                        // The new number becomes the first phone; the others stay after it
+                        recipientPhones: [
+                            phone,
+                            ...order.recipientPhones
+                                .slice(1)
+                                .filter((item) => item !== phone),
+                        ],
+                        pendingPhone: null,
+                        pendingPhoneAt: null,
+                        clientNotes,
+                    }
+                    : {
+                        pendingPhone: null,
+                        pendingPhoneAt: null,
+                        // The client handles the order again
+                        processingStatus: "not_processed",
+                        clientNotes,
+                    },
+            });
+            if (updated.count === 0) {
+                throw new AppError_1.AppError("تم البت في هذا الطلب مسبقاً، حدّث الصفحة", 409);
+            }
+            await tx.orderTimeline.create({
+                data: {
+                    orderId: order.id,
+                    type: "ORDER_PROCESS",
+                    by: { id: user.id, name: user.name, role: user.role },
+                    old: JSON.stringify({ phone: order.recipientPhones[0] ?? null }),
+                    new: JSON.stringify({
+                        source: "PHONE_REVIEW",
+                        decision: approved ? "APPROVED" : "REJECTED",
+                        phone,
+                        reason,
+                    }),
+                    message: approved
+                        ? `تمت الموافقة على تغيير رقم الهاتف إلى ${phone}`
+                        : `تم رفض تغيير رقم الهاتف إلى ${phone}${reason ? ` - ${reason}` : ""}`,
+                    createdAt: date,
+                },
+            });
+        });
+        void this.notifyPhoneReview(order, phone, approved, reason);
+        return {
+            orderID: order.id,
+            decision: data.decision,
+            recipientPhones: approved
+                ? [
+                    phone,
+                    ...order.recipientPhones.slice(1).filter((item) => item !== phone),
+                ]
+                : order.recipientPhones,
+            pendingPhone: null,
+            clientNotes,
+        };
+    };
+    /**
+     * The order's inquiry employees in its company. (The shared lookup is meant
+     * for notifications and can also match employees of other companies.)
+     */
+    orderInquiryEmployeeIDs = async (orderID, companyId) => {
+        const employees = await ordersRepository.getOrderInquiryEmployeesForNotifications({
+            orderID,
+        });
+        const ids = employees
+            .map((employee) => employee.id)
+            .filter((id) => typeof id === "number");
+        if (ids.length === 0)
+            return [];
+        const sameCompany = await db_1.prisma.employee.findMany({
+            where: { id: { in: ids }, companyId, deleted: false },
+            select: { id: true },
+        });
+        return sameCompany.map((employee) => employee.id);
+    };
+    /**
+     * Who is asked to review: the order's inquiry employees; with none, the
+     * order branch's managers; with none, the company managers.
+     */
+    phoneChangeReviewers = async (order) => {
+        const inquiry = await this.orderInquiryEmployeeIDs(order.id, order.companyId);
+        if (inquiry.length > 0)
+            return inquiry;
+        const managers = await db_1.prisma.employee.findMany({
+            where: {
+                companyId: order.companyId,
+                deleted: false,
+                OR: [
+                    ...(order.branchId
+                        ? [{ role: "BRANCH_MANAGER", branchId: order.branchId }]
+                        : []),
+                    { role: "COMPANY_MANAGER" },
+                ],
+            },
+            select: { id: true, role: true },
+        });
+        const branchManagers = managers.filter((item) => item.role === "BRANCH_MANAGER");
+        return (branchManagers.length ? branchManagers : managers).map((item) => item.id);
+    };
+    /** Best effort: ask the reviewers to approve or refuse the new number. */
+    notifyPhoneRequest = async (order, phone) => {
+        try {
+            const reviewers = await this.phoneChangeReviewers(order);
+            await Promise.all(reviewers.map((userID) => (0, sendNotification_1.sendNotification)({
+                orderId: order.id,
+                userID,
+                title: `طلب تغيير رقم هاتف - الطلب ${order.receiptNumber}`,
+                content: `العميل يطلب تغيير رقم المستلم إلى ${phone}، يرجى الموافقة أو الرفض`,
+                type: "PROCESSING",
+                kind: exports.PHONE_CHANGE_REQUEST,
+            })));
+            await this.refreshOpenScreens(order.id);
+        }
+        catch (error) {
+            logger_1.Logger.error(error);
+        }
+    };
+    /** Best effort: tell the client (and, once approved, the delivery agent). */
+    notifyPhoneReview = async (order, phone, approved, reason) => {
+        try {
+            const sends = [
+                (0, sendNotification_1.sendNotification)({
+                    orderId: order.id,
+                    userID: order.clientId,
+                    title: approved
+                        ? `تمت الموافقة على تغيير رقم هاتف الطلب ${order.receiptNumber}`
+                        : `تم رفض تغيير رقم هاتف الطلب ${order.receiptNumber}`,
+                    content: approved
+                        ? `الرقم الجديد: ${phone}`
+                        : reason
+                            ? `السبب: ${reason}. يرجى معالجة الطلب مرة أخرى`
+                            : "يرجى معالجة الطلب مرة أخرى",
+                    type: "PROCESSING",
+                }),
+            ];
+            if (approved && order.deliveryAgentId) {
+                sends.push((0, sendNotification_1.sendNotification)({
+                    orderId: order.id,
+                    userID: order.deliveryAgentId,
+                    title: `تم تغيير رقم هاتف الطلب ${order.receiptNumber}`,
+                    content: `الرقم الجديد: ${phone}`,
+                    type: "PROCESSING",
+                }));
+            }
+            await Promise.all(sends);
+            await this.refreshOpenScreens(order.id);
+        }
+        catch (error) {
+            logger_1.Logger.error(error);
+        }
+    };
+    /** Open chat / order screens reload the order. */
+    refreshOpenScreens = async (orderID) => {
+        const members = await messagesController.getOrderChatMembers(orderID);
+        for (const member of members)
+            server_1.io.to(`${member}`).emit("newUpdate", { id: orderID });
     };
     /** Best effort: tell the delivery agent and inquiry employees, and refresh open screens. */
     notify = async (order, message) => {

@@ -13,6 +13,7 @@ export const NotificationCreateSchema = z.object({
   receiptNumber: z.coerce.string().optional(),
   forChat: z.boolean().optional(),
   type: z.nativeEnum(OrderStatus).optional(),
+  kind: z.string().optional(),
 });
 
 export type NotificationCreateType = z.infer<typeof NotificationCreateSchema>;

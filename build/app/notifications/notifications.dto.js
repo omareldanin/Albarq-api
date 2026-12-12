@@ -15,6 +15,7 @@ exports.NotificationCreateSchema = zod_1.z.object({
     receiptNumber: zod_1.z.coerce.string().optional(),
     forChat: zod_1.z.boolean().optional(),
     type: zod_1.z.nativeEnum(client_1.OrderStatus).optional(),
+    kind: zod_1.z.string().optional(),
 });
 // export const NotificationCreateOpenAPISchema = generateSchema(
 //     NotificationCreateSchema
