@@ -42,7 +42,7 @@ import * as ExcelJS from "exceljs";
 import {
   getReceivingManagerAgents,
   getReceivingManagerClients,
-  managerOrderStatusSchema,
+  managerGroupStatusSchema,
   managerStatusSchema,
 } from "./receivingAgentManager";
 
@@ -84,7 +84,7 @@ export class OrdersController {
   });
 
   getReceivingManagerClients = catchAsync(async (req, res) => {
-    const status = managerOrderStatusSchema.parse(req.query.status);
+    const status = managerGroupStatusSchema.parse(req.query.status);
     const agentId = ReceivingManagerAgentFilterSchema.parse(
       req.query.receiving_agent_id,
     );

@@ -11,13 +11,26 @@ export const managerOrderStatusSchema = z.enum([
   "READY_TO_SEND",
   "WITH_RECEIVING_AGENT",
 ]);
+/**
+ * «عملاء غير محالين»: orders a receiving agent picked up (still with them) from
+ * clients that have no receiving agent. Not an order status: those orders are
+ * WITH_RECEIVING_AGENT, so the orders list opens with that status + client.
+ */
+export const UNASSIGNED_CLIENTS = "UNASSIGNED_CLIENTS";
+/** Statuses grouped by agent, then by client. */
+export const managerGroupStatusSchema = z.enum([
+  "READY_TO_SEND",
+  "WITH_RECEIVING_AGENT",
+  UNASSIGNED_CLIENTS,
+]);
 export const managerStatusSchema = z.enum([
   "READY_TO_SEND",
   "WITH_RECEIVING_AGENT",
   "RETURNED",
   "DELIVERED",
+  UNASSIGNED_CLIENTS,
 ]);
-type ManagerOrderStatus = z.infer<typeof managerOrderStatusSchema>;
+type ManagerGroupStatus = z.infer<typeof managerGroupStatusSchema>;
 type ManagerStatus = z.infer<typeof managerStatusSchema>;
 type ManagerAgentFilter = NonNullable<OrdersFiltersType["receivingAgentID"]>;
 
@@ -36,7 +49,7 @@ export function receivingManagerScope(user: loggedInUserType) {
 
 export function receivingManagerOrderWhere(
   user: loggedInUserType,
-  status: ManagerOrderStatus,
+  status: ManagerGroupStatus,
   agentId?: ManagerAgentFilter,
 ): Prisma.OrderWhereInput {
   const scope = receivingManagerScope(user);
@@ -51,6 +64,15 @@ export function receivingManagerOrderWhere(
     };
   }
   const agent = {...scope, ...(agentId === undefined ? {} : {id: agentId})};
+  if (status === UNASSIGNED_CLIENTS) {
+    return {
+      companyId: scope.companyId,
+      deleted: false,
+      status: "WITH_RECEIVING_AGENT",
+      deliveryAgent: agent,
+      client: {ReceivingAgentClients: {none: {}}},
+    };
+  }
   return {
     companyId: scope.companyId,
     deleted: false,
@@ -98,7 +120,8 @@ const reportOrdersCount = (sum: {
 }) => (sum.baghdadOrdersCount ?? 0) + (sum.governoratesOrdersCount ?? 0);
 
 export async function getReceivingManagerStatistics(user: loggedInUserType) {
-  const [returned, delivered, ready, withAgent] = await Promise.all([
+  const [returned, delivered, ready, withAgent, unassignedClients] =
+    await Promise.all([
     prisma.report.aggregate({
       where: receivingManagerReportWhere(user, "RETURNED"),
       _sum: {baghdadOrdersCount: true, governoratesOrdersCount: true},
@@ -112,6 +135,9 @@ export async function getReceivingManagerStatistics(user: loggedInUserType) {
     }),
     prisma.order.count({
       where: receivingManagerOrderWhere(user, "WITH_RECEIVING_AGENT"),
+    }),
+    prisma.order.count({
+      where: receivingManagerOrderWhere(user, UNASSIGNED_CLIENTS),
     }),
   ]);
   return {
@@ -139,6 +165,12 @@ export async function getReceivingManagerStatistics(user: loggedInUserType) {
         totalCost: 0,
         count: reportOrdersCount(delivered._sum),
         name: "كشوفات الواصل",
+      },
+      {
+        status: UNASSIGNED_CLIENTS,
+        totalCost: 0,
+        count: unassignedClients,
+        name: "عملاء غير محالين",
       },
     ],
   };
@@ -196,7 +228,8 @@ export async function getReceivingManagerAgents(
     };
   }
 
-  if (status === "WITH_RECEIVING_AGENT") {
+  // Grouped by the agent holding the orders
+  if (status === "WITH_RECEIVING_AGENT" || status === UNASSIGNED_CLIENTS) {
     const counts = await prisma.order.groupBy({
       by: ["deliveryAgentId"],
       where: receivingManagerOrderWhere(user, status),
@@ -284,7 +317,7 @@ export async function getReceivingManagerAgents(
 
 export async function getReceivingManagerClients(
   user: loggedInUserType,
-  status: ManagerOrderStatus,
+  status: ManagerGroupStatus,
   agentId: ManagerAgentFilter,
 ) {
   const counts = await prisma.order.groupBy({
