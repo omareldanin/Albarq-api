@@ -65,7 +65,7 @@ class OrdersService {
                         },
                     });
                     locationID =
-                        locations.find((l) => l.name === locations_repository_1.governorateArabicNames[order.governorate])?.id ?? locations[0].id;
+                        locations.find((l) => (0, locations_repository_1.isGovernorateNamedLocation)(l.name, order.governorate))?.id ?? locations[0].id;
                 }
                 const branch = await branchesRepository.getBranchByLocation({
                     locationID: locationID,
@@ -170,8 +170,7 @@ class OrdersService {
                 },
             });
             locationID =
-                locations.find((l) => l.name ===
-                    locations_repository_1.governorateArabicNames[g])?.id ?? locations[0].id;
+                locations.find((l) => (0, locations_repository_1.isGovernorateNamedLocation)(l.name, g))?.id ?? locations[0].id;
         }
         const branch = await branchesRepository.getBranchByLocation({
             locationID: locationID,

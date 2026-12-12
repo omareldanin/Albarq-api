@@ -7,7 +7,10 @@ import {AppError} from "../../lib/AppError";
 import {Governorate} from "@prisma/client";
 import {OrdersFiltersType} from "../orders/orders.dto";
 import {fromExternalCode} from "../../lib/governerates";
-import {governorateArabicNames} from "../locations/locations.repository";
+import {
+  governorateArabicNames,
+  isGovernorateNamedLocation,
+} from "../locations/locations.repository";
 import {findOrCreateExternalClient} from "./externalClient";
 import {Logger} from "../../lib/logger";
 import {externalOrdersLog} from "../../lib/externalOrdersLogger";
@@ -90,7 +93,7 @@ export class OrdersService {
           });
           locationID =
             locations.find(
-              (l) => l.name === governorateArabicNames[order.governorate],
+              (l) => isGovernorateNamedLocation(l.name, order.governorate),
             )?.id ?? locations[0].id;
         }
 
@@ -221,7 +224,7 @@ export class OrdersService {
 
         if (!match) {
           match = locations.find(
-            (l) => l.name === governorateArabicNames[governorate],
+            (l) => isGovernorateNamedLocation(l.name, governorate),
           );
         }
 

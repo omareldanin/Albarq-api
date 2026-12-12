@@ -1,4 +1,5 @@
-import {AdminRole, ClientRole, EmployeeRole} from "@prisma/client";
+import {AdminRole, ClientRole, EmployeeRole, Prisma} from "@prisma/client";
+import {AppError} from "../../lib/AppError";
 import {catchAsync} from "../../lib/catchAsync";
 import type {loggedInUserType} from "../../types/user";
 import {StoreCreateSchema, StoreUpdateSchema} from "./stores.dto";
@@ -9,10 +10,24 @@ import {prisma} from "../../database/db";
 const storesRepository = new StoresRepository();
 const employeesRepository = new EmployeesRepository();
 
+const STORE_HAS_ORDERS = "لا يمكن حذف هذا المتجر لأن عليه طلبات";
+
 export class StoresController {
   createStore = catchAsync(async (req, res) => {
     const storeData = StoreCreateSchema.parse(req.body);
     const companyID = +res.locals.user.companyID;
+    const loggedInUser = res.locals.user as loggedInUserType;
+
+    // A client (or their assistant) adds stores to their own account only,
+    // whatever clientID the request carries.
+    if (loggedInUser.role === ClientRole.CLIENT) {
+      storeData.clientID = loggedInUser.id;
+    } else if (
+      loggedInUser.role === EmployeeRole.CLIENT_ASSISTANT &&
+      loggedInUser.clientId
+    ) {
+      storeData.clientID = loggedInUser.clientId;
+    }
 
     let logo: string | undefined;
     if (req.file) {
@@ -143,11 +158,29 @@ export class StoresController {
       inquiryStoresIDs,
     });
 
+    // The client app offers "delete" only on stores without orders. Worked
+    // out per request (not cached): a store's first order changes it.
+    let data: unknown[] = stores;
+    if (
+      req.query.with_orders === "true" &&
+      loggedInUser.role === ClientRole.CLIENT &&
+      stores.length
+    ) {
+      const list = stores as ({id: number} | null)[];
+      const withOrders = await storesRepository.storesWithOrders(
+        loggedInUser.id,
+        list.flatMap((store) => (store ? [store.id] : [])),
+      );
+      data = list.map((store) =>
+        store ? {...store, hasOrders: withOrders.has(store.id)} : store,
+      );
+    }
+
     res.status(200).json({
       status: "success",
       page: page,
       pagesCount: pagesCount,
-      data: stores,
+      data,
     });
   });
 
@@ -222,10 +255,48 @@ export class StoresController {
 
   deleteStore = catchAsync(async (req, res) => {
     const storeID = +req.params.storeID;
+    const loggedInUser = res.locals.user as loggedInUserType;
 
-    await storesRepository.deleteStore({
-      storeID: storeID,
-    });
+    const store = Number.isInteger(storeID)
+      ? await prisma.store.findUnique({
+          where: {id: storeID},
+          select: {id: true, clientId: true, companyId: true},
+        })
+      : null;
+    const isAdmin = Object.keys(AdminRole).includes(loggedInUser.role);
+    if (
+      !store ||
+      (!isAdmin && store.companyId !== loggedInUser.companyID) ||
+      // A client deletes only their own stores
+      (loggedInUser.role === ClientRole.CLIENT &&
+        store.clientId !== loggedInUser.id)
+    ) {
+      throw new AppError("المتجر غير موجود", 404);
+    }
+
+    // Only a store that never had an order can be deleted
+    const withOrders = await storesRepository.storesWithOrders(store.clientId, [
+      store.id,
+    ]);
+    if (withOrders.size) throw new AppError(STORE_HAS_ORDERS, 400);
+
+    try {
+      await storesRepository.deleteStore({
+        storeID: storeID,
+      });
+    } catch (error) {
+      // Still referenced (an order of another client, products…)
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw new AppError(
+          "لا يمكن حذف هذا المتجر لأنه مرتبط بطلبات أو منتجات",
+          400,
+        );
+      }
+      throw error;
+    }
 
     res.status(200).json({
       status: "success",

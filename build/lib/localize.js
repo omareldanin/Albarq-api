@@ -192,7 +192,7 @@ const localizeGovernorate = (text) => {
         case "AL_ANBAR":
             return "الانبار";
         case "BABIL":
-            return "بابل";
+            return "بابل الحلة";
         case "BABIL_COMPANIES":
             return "بابل (شركات)";
         case "BAGHDAD":
@@ -200,9 +200,9 @@ const localizeGovernorate = (text) => {
         case "BASRA":
             return "البصرة";
         case "DHI_QAR":
-            return "ذي قار";
+            return "الناصرية ذي قار";
         case "AL_QADISIYYAH":
-            return "القادسية";
+            return "الديوانية";
         case "DIYALA":
             return "ديالى";
         case "DUHOK":
@@ -214,19 +214,19 @@ const localizeGovernorate = (text) => {
         case "KIRKUK":
             return "كركوك";
         case "MAYSAN":
-            return "ميسان";
+            return "العمارة ميسان";
         case "MUTHANNA":
-            return "المثنى";
+            return "السماوة المثنى";
         case "NAJAF":
             return "النجف";
         case "NINAWA":
-            return "نينوى";
+            return "موصل";
         case "SALAH_AL_DIN":
             return "صلاح الدين";
         case "SULAYMANIYAH":
             return "السليمانية";
         case "WASIT":
-            return "واسط";
+            return "الكوت واسط";
         default:
             return text;
     }

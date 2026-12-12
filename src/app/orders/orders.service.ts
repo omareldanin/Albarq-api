@@ -39,7 +39,10 @@ import {
   OrderStatusData,
 } from "./orders.responses";
 import {prisma} from "../../database/db";
-import {governorateArabicNames} from "../locations/locations.repository";
+import {
+  governorateArabicNames,
+  isGovernorateNamedLocation,
+} from "../locations/locations.repository";
 import axios from "axios";
 import {
   toPostponedDateId,
@@ -108,7 +111,7 @@ export class OrdersService {
           });
           locationID =
             locations.find(
-              (l) => l.name === governorateArabicNames[order.governorate],
+              (l) => isGovernorateNamedLocation(l.name, order.governorate),
             )?.id ?? locations[0].id;
         }
 
@@ -233,8 +236,10 @@ export class OrdersService {
       locationID =
         locations.find(
           (l) =>
-            l.name ===
-            governorateArabicNames[g as keyof typeof governorateArabicNames],
+            isGovernorateNamedLocation(
+              l.name,
+              g as keyof typeof governorateArabicNames,
+            ),
         )?.id ?? locations[0].id;
     }
 

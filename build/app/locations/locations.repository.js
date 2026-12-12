@@ -1,30 +1,48 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LocationsRepository = exports.governorateArabicNames = void 0;
+exports.LocationsRepository = exports.isGovernorateNamedLocation = exports.governorateArabicNames = void 0;
 const db_1 = require("../../database/db");
 const locations_responses_1 = require("./locations.responses");
 const redis_1 = require("../../lib/redis");
 exports.governorateArabicNames = {
     AL_ANBAR: "الأنبار",
-    BABIL: "بابل",
+    BABIL: "بابل الحلة",
     BAGHDAD: "بغداد",
     BASRA: "البصرة",
-    DHI_QAR: "ذي قار",
-    AL_QADISIYYAH: "القادسية",
+    DHI_QAR: "الناصرية ذي قار",
+    AL_QADISIYYAH: "الديوانية",
     DIYALA: "ديالى",
     DUHOK: "دهوك",
     ERBIL: "أربيل",
     KARBALA: "كربلاء",
     KIRKUK: "كركوك",
-    MAYSAN: "ميسان",
-    MUTHANNA: "المثنى",
+    MAYSAN: "العمارة ميسان",
+    MUTHANNA: "السماوة المثنى",
     NAJAF: "النجف",
-    NINAWA: "نينوى",
+    NINAWA: "موصل",
     SALAH_AL_DIN: "صلاح الدين",
     SULAYMANIYAH: "السليمانية",
-    WASIT: "واسط",
+    WASIT: "الكوت واسط",
     BABIL_COMPANIES: "شركات بابل",
 };
+// Labels used before the governorate names were renamed. A location named after
+// its governorate with the old label is still the governorate's default location.
+const governorateLegacyArabicNames = {
+    BABIL: ["بابل"],
+    DHI_QAR: ["ذي قار"],
+    AL_QADISIYYAH: ["القادسية"],
+    MAYSAN: ["ميسان"],
+    MUTHANNA: ["المثنى"],
+    NINAWA: ["نينوى"],
+    WASIT: ["واسط"],
+};
+/** True when the location carries the governorate's own name (current or old). */
+const isGovernorateNamedLocation = (name, governorate) => {
+    const value = name.trim();
+    return (value === exports.governorateArabicNames[governorate] ||
+        (governorateLegacyArabicNames[governorate] ?? []).includes(value));
+};
+exports.isGovernorateNamedLocation = isGovernorateNamedLocation;
 class LocationsRepository {
     locationsCacheKey(filters) {
         return `locations:${JSON.stringify({

@@ -7,24 +7,50 @@ import {redis} from "../../lib/redis";
 
 export const governorateArabicNames = {
   AL_ANBAR: "الأنبار",
-  BABIL: "بابل",
+  BABIL: "بابل الحلة",
   BAGHDAD: "بغداد",
   BASRA: "البصرة",
-  DHI_QAR: "ذي قار",
-  AL_QADISIYYAH: "القادسية",
+  DHI_QAR: "الناصرية ذي قار",
+  AL_QADISIYYAH: "الديوانية",
   DIYALA: "ديالى",
   DUHOK: "دهوك",
   ERBIL: "أربيل",
   KARBALA: "كربلاء",
   KIRKUK: "كركوك",
-  MAYSAN: "ميسان",
-  MUTHANNA: "المثنى",
+  MAYSAN: "العمارة ميسان",
+  MUTHANNA: "السماوة المثنى",
   NAJAF: "النجف",
-  NINAWA: "نينوى",
+  NINAWA: "موصل",
   SALAH_AL_DIN: "صلاح الدين",
   SULAYMANIYAH: "السليمانية",
-  WASIT: "واسط",
+  WASIT: "الكوت واسط",
   BABIL_COMPANIES: "شركات بابل",
+};
+
+// Labels used before the governorate names were renamed. A location named after
+// its governorate with the old label is still the governorate's default location.
+const governorateLegacyArabicNames: Partial<
+  Record<keyof typeof governorateArabicNames, string[]>
+> = {
+  BABIL: ["بابل"],
+  DHI_QAR: ["ذي قار"],
+  AL_QADISIYYAH: ["القادسية"],
+  MAYSAN: ["ميسان"],
+  MUTHANNA: ["المثنى"],
+  NINAWA: ["نينوى"],
+  WASIT: ["واسط"],
+};
+
+/** True when the location carries the governorate's own name (current or old). */
+export const isGovernorateNamedLocation = (
+  name: string,
+  governorate: keyof typeof governorateArabicNames,
+) => {
+  const value = name.trim();
+  return (
+    value === governorateArabicNames[governorate] ||
+    (governorateLegacyArabicNames[governorate] ?? []).includes(value)
+  );
 };
 
 export class LocationsRepository {

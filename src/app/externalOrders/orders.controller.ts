@@ -360,24 +360,23 @@ export class OrdersController {
   getOrderGovernments = catchAsync(async (_req, res) => {
     const governorates = [
       {name: "الأنبار", value: "AL_ANBAR", code: "ANB"},
-      {name: "بابل", value: "BABIL", code: "BBL"},
+      {name: "بابل الحلة", value: "BABIL", code: "BBL"},
       {name: "بغداد", value: "BAGHDAD", code: "BGD"},
       {name: "البصرة", value: "BASRA", code: "BSR"},
-      {name: "ذي قار", value: "DHI_QAR", code: "DHQ"},
-      {name: "القادسية", value: "AL_QADISIYYAH", code: "QAD"},
+      {name: "الناصرية ذي قار", value: "DHI_QAR", code: "DHQ"},
+      {name: "الديوانية", value: "AL_QADISIYYAH", code: "QAD"},
       {name: "ديالى", value: "DIYALA", code: "DYL"},
       {name: "دهوك", value: "DUHOK", code: "DHK"},
       {name: "أربيل", value: "ERBIL", code: "ERB"},
       {name: "كربلاء", value: "KARBALA", code: "KAR"},
       {name: "كركوك", value: "KIRKUK", code: "KIR"},
-      {name: "ميسان", value: "MAYSAN", code: "MYS"},
-      {name: "المثنى", value: "MUTHANNA", code: "MUT"},
+      {name: "العمارة ميسان", value: "MAYSAN", code: "MYS"},
+      {name: "السماوة المثنى", value: "MUTHANNA", code: "MUT"},
       {name: "النجف", value: "NAJAF", code: "NJF"},
-      {name: "نينوى", value: "NINAWA", code: "NIN"},
+      {name: "موصل", value: "NINAWA", code: "NIN"},
       {name: "صلاح الدين", value: "SALAH_AL_DIN", code: "SAL"},
       {name: "السليمانية", value: "SULAYMANIYAH", code: "SUL"},
-      {name: "واسط", value: "WASIT", code: "WAS"},
-      {name: "شركات بابل", value: "BABIL_COMPANIES", code: "BBC"},
+      {name: "الكوت واسط", value: "WASIT", code: "WAS"},
     ];
 
     res.status(200).json(governorates);

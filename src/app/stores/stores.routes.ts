@@ -140,6 +140,8 @@ router.route("/stores/:storeID").delete(
     AdminRole.ADMIN,
     AdminRole.ADMIN_ASSISTANT,
     EmployeeRole.COMPANY_MANAGER,
+    // Own stores without orders only (checked in the controller)
+    ClientRole.CLIENT,
   ]),
   storesController.deleteStore,
   /*

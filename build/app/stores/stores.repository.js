@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.StoresRepository = void 0;
+const client_1 = require("@prisma/client");
 const db_1 = require("../../database/db");
 const stores_responses_1 = require("./stores.responses");
 const redis_1 = require("../../lib/redis");
@@ -221,6 +222,24 @@ class StoresRepository {
             select: stores_responses_1.storeSelect,
         });
         return (0, stores_responses_1.storeSelectReform)(store);
+    }
+    /**
+     * IDs among storeIDs that have at least one order (deleted orders count too:
+     * they still reference the store). Scoped by client so the client index is
+     * used, as Order has no index on storeId.
+     */
+    async storesWithOrders(clientID, storeIDs) {
+        if (!storeIDs.length)
+            return new Set();
+        const rows = await db_1.prisma.$queryRaw `
+      SELECT s.id FROM "Store" s
+      WHERE s.id IN (${client_1.Prisma.join(storeIDs)})
+        AND EXISTS (
+          SELECT 1 FROM "Order" o
+          WHERE o."clientId" = ${clientID} AND o."storeId" = s.id
+        )
+    `;
+        return new Set(rows.map((row) => Number(row.id)));
     }
     async deleteStore(data) {
         const keys = await redis_1.redis.keys("client-stores:*");

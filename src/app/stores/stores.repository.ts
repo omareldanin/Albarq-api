@@ -1,4 +1,4 @@
-import type {Prisma} from "@prisma/client";
+import {Prisma} from "@prisma/client";
 import {prisma} from "../../database/db";
 import type {StoreCreateType, StoreUpdateType} from "./stores.dto";
 import {storeSelect, storeSelectReform} from "./stores.responses";
@@ -287,6 +287,24 @@ export class StoresRepository {
       select: storeSelect,
     });
     return storeSelectReform(store);
+  }
+
+  /**
+   * IDs among storeIDs that have at least one order (deleted orders count too:
+   * they still reference the store). Scoped by client so the client index is
+   * used, as Order has no index on storeId.
+   */
+  async storesWithOrders(clientID: number, storeIDs: number[]) {
+    if (!storeIDs.length) return new Set<number>();
+    const rows = await prisma.$queryRaw<{id: number}[]>`
+      SELECT s.id FROM "Store" s
+      WHERE s.id IN (${Prisma.join(storeIDs)})
+        AND EXISTS (
+          SELECT 1 FROM "Order" o
+          WHERE o."clientId" = ${clientID} AND o."storeId" = s.id
+        )
+    `;
+    return new Set(rows.map((row) => Number(row.id)));
   }
 
   async deleteStore(data: {storeID: number}) {
