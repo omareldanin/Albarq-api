@@ -988,6 +988,16 @@ export class OrdersRepository {
                     }
                   : undefined,
               },
+              // Filter by status update time (تاريخ تحديث الحالة من / إلى, with the time)
+              {
+                updatedAt:
+                  data.filters.statusUpdatedFrom || data.filters.statusUpdatedTo
+                    ? {
+                        gte: data.filters.statusUpdatedFrom,
+                        lte: data.filters.statusUpdatedTo,
+                      }
+                    : undefined,
+              },
               {
                 // gte deliveryDate day start time (00:00:00) and lte deliveryDate day end time (23:59:59)
                 updatedAt: data.filters.deliveryDate
@@ -1254,6 +1264,16 @@ export class OrdersRepository {
                       : undefined,
               },
               // Filter by deliveryDate
+              // Filter by status update time (تاريخ تحديث الحالة من / إلى, with the time)
+              {
+                updatedAt:
+                  data.filters.statusUpdatedFrom || data.filters.statusUpdatedTo
+                    ? {
+                        gte: data.filters.statusUpdatedFrom,
+                        lte: data.filters.statusUpdatedTo,
+                      }
+                    : undefined,
+              },
               {
                 // gte deliveryDate day start time (00:00:00) and lte deliveryDate day end time (23:59:59)
                 updatedAt: data.filters.deliveryDate
@@ -2400,6 +2420,16 @@ export class OrdersRepository {
           deliveryType: data.filters.deliveryType,
         },
         // Filter by deliveryDate
+        // Filter by status update time (تاريخ تحديث الحالة من / إلى, with the time)
+        {
+          updatedAt:
+            data.filters.statusUpdatedFrom || data.filters.statusUpdatedTo
+              ? {
+                  gte: data.filters.statusUpdatedFrom,
+                  lte: data.filters.statusUpdatedTo,
+                }
+              : undefined,
+        },
         {
           // gte deliveryDate day start time (00:00:00) and lte deliveryDate day end time (23:59:59)
           updatedAt: data.filters.deliveryDate
@@ -3452,10 +3482,7 @@ export class OrdersRepository {
         notes: data.orderData.notes,
         currentLocation: data.orderData.currentLocation,
         status: data.orderData.status,
-        secondaryStatus:
-          data.orderData.status === "DELIVERED"
-            ? null
-            : data.orderData.secondaryStatus,
+        secondaryStatus: data.orderData.secondaryStatus,
         confirmed: data.orderData.forwardedCompanyID
           ? false
           : data.orderData.confirmed,

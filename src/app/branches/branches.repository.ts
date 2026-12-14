@@ -16,6 +16,9 @@ export class BranchesRepository {
     minified?: boolean;
     getAll?: boolean;
     branchID?: number;
+    getChilds?: boolean;
+    branchType?: "main" | "child";
+    parentBranchID?: number;
   }) {
     return `branches:${JSON.stringify({
       page: filters.page,
@@ -26,6 +29,9 @@ export class BranchesRepository {
       minified: filters.minified ?? false,
       getAll: filters.getAll ?? false,
       branchID: filters.branchID ?? null,
+      getChilds: filters.getChilds ?? false,
+      branchType: filters.branchType ?? null,
+      parentBranchID: filters.parentBranchID ?? null,
     })}`;
   }
 
@@ -70,6 +76,10 @@ export class BranchesRepository {
     getAll?: boolean;
     getChilds?: boolean;
     branchID?: number;
+    /** "main": no parent branch; "child": internal branches (الفروع الداخلية). */
+    branchType?: "main" | "child";
+    /** Internal branches of this branch. */
+    parentBranchID?: number;
   }) {
     const cacheKey = this.branchesCacheKey(filters);
 
@@ -100,6 +110,12 @@ export class BranchesRepository {
               }
             : undefined,
         },
+        filters.branchType === "child"
+          ? {parentBranchId: {not: null}}
+          : filters.branchType === "main"
+            ? {parentBranchId: null}
+            : {},
+        filters.parentBranchID ? {parentBranchId: filters.parentBranchID} : {},
         {
           OR: [
             {

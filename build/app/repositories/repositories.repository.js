@@ -73,6 +73,18 @@ class RepositoriesRepository {
                             : undefined,
                     }
                     : {},
+                // Added only when set: an empty object here would match every repository.
+                ...(filters.parentBranchID
+                    ? [
+                        {
+                            company: { id: filters.companyID },
+                            branchId: filters.parentBranchID,
+                            type: filters.type
+                                ? filters.type
+                                : undefined,
+                        },
+                    ]
+                    : []),
             ],
         };
         if (filters.minified === true) {

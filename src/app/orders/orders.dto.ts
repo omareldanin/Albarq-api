@@ -352,6 +352,9 @@ export const OrdersFiltersSchema = z.object({
   startDate: z.coerce.date().optional(),
   endDate: z.coerce.date().optional(),
   deliveryDate: z.coerce.date().optional(),
+  /** تاريخ تحديث الحالة من / إلى: exact instants (date and time). */
+  statusUpdatedFrom: z.coerce.date().optional(),
+  statusUpdatedTo: z.coerce.date().optional(),
   startDeliveryDate: z.coerce.date().optional(),
   endDeliveryDate: z.coerce.date().optional(),
   governorate: z.nativeEnum(Governorate).optional(),

@@ -40,6 +40,8 @@ export class RepositoriesRepository {
     mainRepository?: boolean;
     type: string;
     inquiryBranchesIDs: number[] | undefined;
+    /** Also the repositories of this (parent) branch, of the same type. */
+    parentBranchID?: number;
   }) {
     const where = {
       OR: [
@@ -89,6 +91,18 @@ export class RepositoriesRepository {
                 : undefined,
             }
           : {},
+        // Added only when set: an empty object here would match every repository.
+        ...(filters.parentBranchID
+          ? [
+              {
+                company: {id: filters.companyID},
+                branchId: filters.parentBranchID,
+                type: filters.type
+                  ? (filters.type as RepositoryType)
+                  : undefined,
+              },
+            ]
+          : []),
       ],
     } satisfies Prisma.RepositoryWhereInput;
 

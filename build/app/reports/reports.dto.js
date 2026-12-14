@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ReportsReportPDFCreateSchema = exports.ReportsFiltersOpenAPISchema = exports.ReportsFiltersSchema = exports.ReportUpdateOpenAPISchema = exports.ReportUpdateSchema = exports.ReportCreateOrdersFiltersSchema = exports.ReportCreateOpenAPISchema = exports.ReportCreateSchema = exports.ReportCreateBaseSchema = exports.ReportDeliveryBodySchema = exports.ReportReceiptParamsSchema = exports.ReportParamsSchema = void 0;
+exports.ReportsReportPDFCreateSchema = exports.ReportsMergedPDFSchema = exports.ReportsFiltersOpenAPISchema = exports.ReportsFiltersSchema = exports.ReportUpdateOpenAPISchema = exports.ReportUpdateSchema = exports.ReportCreateOrdersFiltersSchema = exports.ReportCreateOpenAPISchema = exports.ReportCreateSchema = exports.ReportCreateBaseSchema = exports.ReportDeliveryBodySchema = exports.ReportReceiptParamsSchema = exports.ReportParamsSchema = void 0;
 // // import { generateMock } from "@anatine/zod-mock";
 const zod_openapi_1 = require("@anatine/zod-openapi");
 const client_1 = require("@prisma/client");
@@ -282,6 +282,10 @@ exports.ReportsFiltersSchema = zod_1.z.object({
 exports.ReportsFiltersOpenAPISchema = (0, zod_openapi_1.generateSchema)(exports.ReportsFiltersSchema);
 // export const ReportsFiltersMock = generateMock(ReportsFiltersSchema);
 /* --------------------------------------------------------------- */
+/** Several reports in one PDF file (e.g. after «سحب لجميع المناديب»), in this order. */
+exports.ReportsMergedPDFSchema = zod_1.z.object({
+    reportsIDs: zod_1.z.array(zod_1.z.coerce.number().int().positive()).min(1).max(200),
+});
 exports.ReportsReportPDFCreateSchema = zod_1.z.object({
     reportsIDs: zod_1.z.array(zod_1.z.coerce.number()).min(1).or(zod_1.z.literal("*")),
     type: zod_1.z.nativeEnum(client_1.ReportType),

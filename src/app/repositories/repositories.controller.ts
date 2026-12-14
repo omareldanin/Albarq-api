@@ -68,6 +68,22 @@ export class RepositoriesController {
     const getChildBranchs = req.query.getChildBranchs
       ? req.query.getChildBranchs === "true"
       : undefined;
+
+    // repository-outputs: branch managers and repository employees of an internal (child)
+    // branch also see the repositories of its parent branch.
+    let parentBranchID: number | undefined;
+    if (
+      req.query.withParentBranch === "true" &&
+      (loggedInUser.role === "BRANCH_MANAGER" ||
+        loggedInUser.role === "REPOSITORIY_EMPLOYEE") &&
+      loggedInUser.branchId
+    ) {
+      const branch = await prisma.branch.findUnique({
+        where: {id: loggedInUser.branchId},
+        select: {parentBranchId: true},
+      });
+      parentBranchID = branch?.parentBranchId ?? undefined;
+    }
     // Branch manager can only see repositories of his branch
     let branchID = req.query.branchId ? +req.query.branchId : undefined;
     let mainRepository: boolean | undefined;
@@ -125,6 +141,7 @@ export class RepositoriesController {
         type: type as RepositoryType,
         inquiryBranchesIDs,
         getChildBranchs,
+        parentBranchID,
       });
 
     res.status(200).json({

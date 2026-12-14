@@ -4374,6 +4374,50 @@
                 }
             }
         },
+        "/api/v1/reports/delivery-agents/bulk-preview": {
+            "get": {
+                "tags": [
+                    "Reports Routes"
+                ],
+                "description": "Delivery agents of the user branch (company managers and main-branch employees: branch_id, or their own) that have orders ready for a delivery agent report with these filters: per agent the orders count, total and paid amounts, and its delivery cost from the employees page. Reports are then created one by one with POST /reports.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/clients-bulk-preview": {
+            "get": {
+                "tags": [
+                    "Reports Routes"
+                ],
+                "description": "Stores of the clients of the user branch that have orders ready for a client report with these filters: per store the orders count, totals, the expected delivery cost from the clients / stores pages, the orders whose delivery cost would be 0 and the client open loans. Reports are then created one by one with POST /reports without delivery costs.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/reports/{reportID}": {
             "get": {
                 "tags": [
@@ -4572,6 +4616,28 @@
                             "type": "string"
                         }
                     },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/merged-pdf": {
+            "post": {
+                "tags": [
+                    "Reports Routes"
+                ],
+                "description": "Body {reportsIDs: number[]} (1–200). Returns the PDFs of these reports merged into one file, in the given order, with the same access checks as GET /reports/{reportID}/pdf.",
+                "parameters": [
                     {
                         "name": "authorization",
                         "in": "header",
@@ -4833,6 +4899,146 @@
                 "responses": {
                     "default": {
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/client/reports": {
+            "get": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "The API key client reports, newest first. Query: page (1), size (20, max 100), secondary_type (DELIVERED | RETURNED), status (UNPAID | PAID), confirmed (true | false), store_id, start_date, end_date (YYYY-MM-DD, by creation date).",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/api/v1/client/reports/{reportID}": {
+            "get": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "One of the API key client reports with its amounts and url (public link to the PDF, null until stored).",
+                "parameters": [
+                    {
+                        "name": "reportID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/api/v1/client/reports/{reportID}/pdf": {
+            "get": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "The report PDF (application/pdf).",
+                "parameters": [
+                    {
+                        "name": "reportID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/api/v1/client/reports/{reportID}/confirm": {
+            "patch": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "Confirms receipt of the report (confirmed: true). Cannot be undone; confirming again returns success with alreadyConfirmed: true.",
+                "parameters": [
+                    {
+                        "name": "reportID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
                     }
                 }
             }
@@ -5537,6 +5743,144 @@
                 "responses": {
                     "default": {
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/client/chats": {
+            "get": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "Chats of the API key client orders, latest activity first, with the unread count (messages from others in the last 30 days not yet read) and the last message. Query: page (1), size (20, max 100), unread (true), receipt_number.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/api/v1/client/chats/{orderID}/messages": {
+            "get": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "Messages of the order chat, newest first. Query: page (1), size (50, max 200), mark_seen (true; false to read without marking them read).",
+                "parameters": [
+                    {
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "Sends a message on the order chat: JSON {content}, or multipart/form-data with content and/or image (a real JPG/PNG, up to 5 MB). Text is cleaned (control/direction characters and HTML tags removed, max 2000 characters); the image is checked by its content, re-encoded without metadata (max 2048 px) and stored under a server-chosen name. Up to 30 messages a minute; the same text twice on the same order within 10 seconds is refused (429). Not allowed while the order is being prepared, or returned and no longer with the courier.",
+                "parameters": [
+                    {
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/api/v1/client/chats/{orderID}/seen": {
+            "patch": {
+                "tags": [
+                    "Client API"
+                ],
+                "description": "Marks the order chat messages as read.",
+                "parameters": [
+                    {
+                        "name": "orderID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "x-api-key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Unauthorized"
                     }
                 }
             }

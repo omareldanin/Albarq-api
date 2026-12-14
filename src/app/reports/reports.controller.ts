@@ -1,57 +1,102 @@
+import type {Request} from "express";
 import {catchAsync} from "../../lib/catchAsync";
 import type {loggedInUserType} from "../../types/user";
 import {
   ReportCreateOrdersFiltersSchema,
   ReportCreateSchema,
+  type ReportCreateType,
   ReportDeliveryBodySchema,
   ReportParamsSchema,
   ReportReceiptParamsSchema,
   ReportUpdateSchema,
   ReportsFiltersSchema,
+  ReportsMergedPDFSchema,
   ReportsReportPDFCreateSchema,
 } from "./reports.dto";
 import {ReportsService} from "./reports.service";
+import {previewClientsBulk} from "./clientsBulk";
+import {previewDeliveryAgentsBulk} from "./deliveryAgentsBulk";
 
 const reportsService = new ReportsService();
 
+/** Orders filters of a report being created, from the request query (shared by the bulk preview). */
+const reportOrdersFiltersInput = (
+  query: Request["query"],
+  type: ReportCreateType["type"],
+) => ({
+  type,
+  clientID: query.client_id,
+  deliveryAgentID: query.delivery_agent_id,
+  companyID: query.company_id,
+  sort: "branchId:asc",
+  page: query.page,
+  size: query.size,
+  startDate: query.start_date,
+  endDate: query.end_date,
+  governorate: query.governorate,
+  statuses: query.statuses,
+  status: query.status,
+  deliveryType: query.delivery_type,
+  storeID: query.store_id,
+  repositoryID: query.repository_id,
+  branchID: query.branch_id,
+  clientReport: query.client_report,
+  repositoryReport: query.repository_report,
+  branchReport: query.branch_report,
+  branch_report_for_report: query.branch_report_for_report,
+  deliveryAgentReport: query.delivery_agent_report,
+  governorateReport: query.governorate_report,
+  companyReport: query.company_report,
+  minified: false,
+  confirmed: query.confirmed,
+  delivered: query.delivered,
+  orderType: query.orderType,
+  forChilds: query.forChilds,
+  notForwared: query.notForwared,
+  forwarededTo: query.forwarededTo,
+  forwarededForReport: query.forwarededForReport,
+});
+
 export class ReportController {
+  /**
+   * «سحب لجميع المناديب»: delivery agents of the branch with orders ready for a report
+   * (same order filters as creating a delivery agent report, without the agent).
+   */
+  deliveryAgentsBulkPreview = catchAsync(async (req, res) => {
+    const loggedInUser = res.locals.user as loggedInUserType;
+    const ordersFilters = ReportCreateOrdersFiltersSchema.parse({
+      ...reportOrdersFiltersInput(req.query, "DELIVERY_AGENT"),
+      // Required by the schema; not used (every agent of the branch is counted).
+      deliveryAgentID: 0,
+    });
+    const data = await previewDeliveryAgentsBulk(loggedInUser, ordersFilters);
+    res.status(200).json({status: "success", data});
+  });
+
+  /**
+   * «سحب لجميع العملاء»: stores of the branch's clients with orders ready for a client report
+   * (same order filters as creating a client report, without the store).
+   */
+  clientsBulkPreview = catchAsync(async (req, res) => {
+    const loggedInUser = res.locals.user as loggedInUserType;
+    const ordersFilters = ReportCreateOrdersFiltersSchema.parse({
+      ...reportOrdersFiltersInput(req.query, "CLIENT"),
+      // Required by the schema; not used (every store of the branch's clients is counted).
+      storeID: 0,
+      // The clients are those of the user's branch; the branch doesn't filter the orders.
+      branchID: undefined,
+    });
+    const data = await previewClientsBulk(loggedInUser, ordersFilters);
+    res.status(200).json({status: "success", data});
+  });
+
   createReport = catchAsync(async (req, res) => {
     const reportData = ReportCreateSchema.parse(req.body);
     const loggedInUser = res.locals.user as loggedInUserType;
 
-    const ordersFilters = ReportCreateOrdersFiltersSchema.parse({
-      type: reportData.type,
-      clientID: req.query.client_id,
-      deliveryAgentID: req.query.delivery_agent_id,
-      companyID: req.query.company_id,
-      sort: "branchId:asc",
-      page: req.query.page,
-      size: req.query.size,
-      startDate: req.query.start_date,
-      endDate: req.query.end_date,
-      governorate: req.query.governorate,
-      statuses: req.query.statuses,
-      status: req.query.status,
-      deliveryType: req.query.delivery_type,
-      storeID: req.query.store_id,
-      repositoryID: req.query.repository_id,
-      branchID: req.query.branch_id,
-      clientReport: req.query.client_report,
-      repositoryReport: req.query.repository_report,
-      branchReport: req.query.branch_report,
-      branch_report_for_report: req.query.branch_report_for_report,
-      deliveryAgentReport: req.query.delivery_agent_report,
-      governorateReport: req.query.governorate_report,
-      companyReport: req.query.company_report,
-      minified: false,
-      confirmed: req.query.confirmed,
-      delivered: req.query.delivered,
-      orderType: req.query.orderType,
-      forChilds: req.query.forChilds,
-      notForwared: req.query.notForwared,
-      forwarededTo: req.query.forwarededTo,
-      forwarededForReport: req.query.forwarededForReport,
-    });
+    const ordersFilters = ReportCreateOrdersFiltersSchema.parse(
+      reportOrdersFiltersInput(req.query, reportData.type),
+    );
 
     const {pdf, reportID} = await reportsService.createReport({
       loggedInUser,
@@ -223,6 +268,34 @@ export class ReportController {
     res.setHeader("Content-Disposition", "attachment; filename=generated.pdf");
 
     res.send(pdfBuffer);
+  });
+
+  /** The PDFs of several reports merged into one file, in the given order. */
+  getReportsMergedPDF = catchAsync(async (req, res) => {
+    const {reportsIDs} = ReportsMergedPDFSchema.parse(req.body);
+    const loggedInUser: loggedInUserType = res.locals.user;
+    const uniqueIDs = [...new Set(reportsIDs)];
+
+    // Same access checks as a single report; stored PDFs are reused when available.
+    const pdfs: Buffer[] = [];
+    for (const reportID of uniqueIDs) {
+      const pdf = await reportsService.getReportPDF({
+        params: {reportID},
+        loggedInUser,
+      });
+      pdfs.push(Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf));
+    }
+
+    const {default: PDFMerger} = await import("pdf-merger-js");
+    const merger = new PDFMerger();
+    for (const pdf of pdfs) {
+      await merger.add(pdf);
+    }
+    const merged = await merger.saveAsBuffer();
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", "attachment; filename=reports.pdf");
+    res.send(Buffer.from(merged));
   });
 
   getReportClientsPDF = catchAsync(async (req, res) => {

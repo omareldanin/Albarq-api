@@ -5,10 +5,13 @@ import {Router} from "express";
 import {AdminRole, ClientRole, EmployeeRole, Permission} from "@prisma/client";
 import {isAutherized} from "../../middlewares/isAutherized";
 import {isLoggedIn} from "../../middlewares/isLoggedIn";
+import {isApiClient} from "../../middlewares/isApiClient";
+import {ClientApiReportsController} from "./clientApiReports";
 import {ReportController} from "./reports.controller";
 
 const router = Router();
 const reportController = new ReportController();
+const clientApiReports = new ClientApiReportsController();
 
 router
   .route("/reports")
@@ -32,6 +35,46 @@ router
     ),
     reportController.createReport,
   );
+
+// «سحب لجميع المناديب»: delivery agents of the branch with orders ready for a report.
+router.get(
+  "/reports/delivery-agents/bulk-preview",
+  isLoggedIn,
+  isAutherized(
+    [
+      EmployeeRole.COMPANY_MANAGER,
+      EmployeeRole.REPOSITORIY_EMPLOYEE,
+      EmployeeRole.ACCOUNTANT,
+      EmployeeRole.BRANCH_MANAGER,
+    ],
+    [Permission.CREATE_DELIVERY_AGENT_REPORT],
+  ),
+  reportController.deliveryAgentsBulkPreview,
+  /*
+        #swagger.tags = ['Reports Routes']
+        #swagger.description = 'Delivery agents of the user branch (company managers and main-branch employees: branch_id, or their own) that have orders ready for a delivery agent report with these filters: per agent the orders count, total and paid amounts, and its delivery cost from the employees page. Reports are then created one by one with POST /reports.'
+  */
+);
+
+// «سحب لجميع العملاء»: stores of the branch's clients with orders ready for a client report.
+router.get(
+  "/reports/clients-bulk-preview",
+  isLoggedIn,
+  isAutherized(
+    [
+      EmployeeRole.COMPANY_MANAGER,
+      EmployeeRole.REPOSITORIY_EMPLOYEE,
+      EmployeeRole.ACCOUNTANT,
+      EmployeeRole.BRANCH_MANAGER,
+    ],
+    [Permission.CREATE_CLIENT_REPORT],
+  ),
+  reportController.clientsBulkPreview,
+  /*
+        #swagger.tags = ['Reports Routes']
+        #swagger.description = 'Stores of the clients of the user branch that have orders ready for a client report with these filters: per store the orders count, totals, the expected delivery cost from the clients / stores pages, the orders whose delivery cost would be 0 and the client open loans. Reports are then created one by one with POST /reports without delivery costs.'
+  */
+);
 
 router.route("/reports").get(
   isLoggedIn,
@@ -193,6 +236,20 @@ router.route("/reports/clients/:reportID/pdf").get(
     */
 );
 
+router.route("/reports/merged-pdf").post(
+  isLoggedIn,
+  isAutherized([
+    ...Object.values(AdminRole),
+    ...Object.values(EmployeeRole),
+    ...Object.values(ClientRole),
+  ]),
+  reportController.getReportsMergedPDF,
+  /*
+        #swagger.tags = ['Reports Routes']
+        #swagger.description = 'Body {reportsIDs: number[]} (1–200). Returns the PDFs of these reports merged into one file, in the given order, with the same access checks as GET /reports/{reportID}/pdf.'
+  */
+);
+
 router.route("/reports/pdf").post(
   isLoggedIn,
   isAutherized([
@@ -282,6 +339,53 @@ router.route("/reports/:reportID/reactivate").patch(
   /*
         #swagger.tags = ['Reports Routes']
     */
+);
+
+/* ------------------------------------------------------------------------------------ */
+// Client developer API (x-api-key): the client's own reports.
+
+router.get(
+  "/client/reports",
+  isApiClient,
+  isAutherized([ClientRole.CLIENT]),
+  clientApiReports.getReports,
+  /*
+        #swagger.tags = ['Client API']
+        #swagger.description = 'The API key client reports, newest first. Query: page (1), size (20, max 100), secondary_type (DELIVERED | RETURNED), status (UNPAID | PAID), confirmed (true | false), store_id, start_date, end_date (YYYY-MM-DD, by creation date).'
+  */
+);
+
+router.get(
+  "/client/reports/:reportID",
+  isApiClient,
+  isAutherized([ClientRole.CLIENT]),
+  clientApiReports.getReport,
+  /*
+        #swagger.tags = ['Client API']
+        #swagger.description = 'One of the API key client reports with its amounts and url (public link to the PDF, null until stored).'
+  */
+);
+
+router.get(
+  "/client/reports/:reportID/pdf",
+  isApiClient,
+  isAutherized([ClientRole.CLIENT]),
+  clientApiReports.getReportPDF,
+  /*
+        #swagger.tags = ['Client API']
+        #swagger.description = 'The report PDF (application/pdf).'
+  */
+);
+
+router.patch(
+  "/client/reports/:reportID/confirm",
+  isApiClient,
+  isAutherized([ClientRole.CLIENT]),
+  clientApiReports.confirmReport,
+  /*
+        #swagger.tags = ['Client API']
+        #swagger.description = 'Confirms receipt of the report (confirmed: true). Cannot be undone; confirming again returns success with alreadyConfirmed: true.'
+  */
 );
 
 export default router;

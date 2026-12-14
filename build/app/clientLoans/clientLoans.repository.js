@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ClientLoansRepository = void 0;
+exports.ClientLoansRepository = exports.activeLoan = void 0;
 const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
 const loanSelect = {
@@ -53,7 +53,7 @@ const loanReform = (loan) => ({
         : null,
 });
 // A loan stays valid while it and its treasury transaction are not deleted.
-const activeLoan = {
+exports.activeLoan = {
     deleted: false,
     transaction: { deleted: false },
 };
@@ -130,7 +130,7 @@ class ClientLoansRepository {
     async openLoan(user, loanID, action) {
         const { companyId } = this.scope(user);
         const loan = await db_1.prisma.clientLoan.findFirst({
-            where: { id: loanID, companyId, ...activeLoan },
+            where: { id: loanID, companyId, ...exports.activeLoan },
             select: {
                 id: true,
                 kind: true,
@@ -241,7 +241,7 @@ class ClientLoansRepository {
             };
         }
         const base = {
-            ...activeLoan,
+            ...exports.activeLoan,
             companyId,
             kind: filters.kind,
             clientId: filters.client_id,
@@ -283,7 +283,7 @@ class ClientLoansRepository {
      */
     getOpenLoans = async (clientId) => {
         const entries = await db_1.prisma.clientLoan.findMany({
-            where: { ...activeLoan, clientId, reportId: null },
+            where: { ...exports.activeLoan, clientId, reportId: null },
             select: { id: true, kind: true, amount: true },
         });
         const sum = (kind) => entries

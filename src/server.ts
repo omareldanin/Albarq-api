@@ -12,6 +12,7 @@ import {startReconcileReportFlagsCron} from "./cron-jobs/reconcileReportFlags.jo
 import {startPruneNotificationsCron} from "./cron-jobs/pruneNotifications.job";
 import {startDailyProfitCron} from "./cron-jobs/computeProfit.job";
 import {automaticBackUpCronJob} from "./backup";
+import {setupClientApiSocket} from "./lib/clientApiSocket";
 const newServer = http.createServer(app);
 
 // Middlewares
@@ -21,6 +22,9 @@ export const io = new Server(newServer, {
     credentials: true,
   },
 });
+
+// Live chat for the client developer API (authenticated with the API key).
+setupClientApiSocket(io);
 
 io.on("connection", (socket) => {
   socket.emit("newConnect", {message: "you are connected"});

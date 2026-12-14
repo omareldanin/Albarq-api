@@ -20,6 +20,7 @@ import {
 import {ClientsRepository} from "./clients.repository";
 import {ClientListFilterSchema} from "./clients.filters";
 import crypto from "crypto";
+import {disconnectClientApiSockets} from "../../lib/clientApiSocket";
 import {prisma} from "../../database/db";
 import {z} from "zod";
 
@@ -35,6 +36,8 @@ const issueClientApiKey = async (clientId: number) => {
     where: {id: clientId},
     data: {apiKeyHash},
   });
+  // Live chat connections opened with the old key must reconnect with the new one.
+  disconnectClientApiSockets(clientId);
   return rawApiKey;
 };
 
@@ -186,6 +189,7 @@ export class ClientsController {
       where: {id: client.id},
       data: {apiKeyHash: null},
     });
+    disconnectClientApiSockets(client.id);
     res.status(200).json({status: "success"});
   });
 

@@ -62,7 +62,7 @@ const loanReform = (loan: LoanRow) => ({
 });
 
 // A loan stays valid while it and its treasury transaction are not deleted.
-const activeLoan = {
+export const activeLoan = {
   deleted: false,
   transaction: {deleted: false},
 } satisfies Prisma.ClientLoanWhereInput;

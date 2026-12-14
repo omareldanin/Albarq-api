@@ -16,6 +16,7 @@ const reconcileReportFlags_job_1 = require("./cron-jobs/reconcileReportFlags.job
 const pruneNotifications_job_1 = require("./cron-jobs/pruneNotifications.job");
 const computeProfit_job_1 = require("./cron-jobs/computeProfit.job");
 const backup_1 = require("./backup");
+const clientApiSocket_1 = require("./lib/clientApiSocket");
 const newServer = http_1.default.createServer(app_1.default);
 // Middlewares
 exports.io = new socket_io_1.Server(newServer, {
@@ -24,6 +25,8 @@ exports.io = new socket_io_1.Server(newServer, {
         credentials: true,
     },
 });
+// Live chat for the client developer API (authenticated with the API key).
+(0, clientApiSocket_1.setupClientApiSocket)(exports.io);
 exports.io.on("connection", (socket) => {
     socket.emit("newConnect", { message: "you are connected" });
     // console.log("✅ User connected:", socket.id);

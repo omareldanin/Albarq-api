@@ -7,6 +7,13 @@ import {EmployeesRepository} from "../employees/employees.repository";
 import _ from "lodash";
 import {io} from "../../server";
 import {AppError} from "../../lib/AppError";
+import {emitToClientApi} from "../../lib/clientApiSocket";
+import {
+  assertChatSendAllowed,
+  recordChatSend,
+  sanitizeChatText,
+  storeChatImage,
+} from "../../lib/chatSecurity";
 
 const employeesRepository = new EmployeesRepository();
 type InquiryScope = {
@@ -893,11 +900,28 @@ export class MessagesController {
     return {data: messages};
   };
 
-  sendMessage = catchAsync(async (req, res) => {
-    const {content, orderId} = req.body;
-    const loggedInUser = res.locals.user as loggedInUserType;
-
-    let image: string | undefined;
+  /**
+   * Adds a message to the order's chat (created on first use) and tells the chat members:
+   * sockets, push notifications, and the order's client on the developer API live chat.
+   * Shared by the dashboard and the client API.
+   */
+  postOrderMessage = async (params: {
+    orderId: unknown;
+    /** Raw text from the request; cleaned and checked here. */
+    content?: unknown;
+    /** Raw upload (memory); validated and stored only once the message is accepted. */
+    imageFile?: Express.Multer.File;
+    user: loggedInUserType;
+  }) => {
+    const {imageFile, user} = params;
+    if (typeof params.orderId !== "string" || !params.orderId.trim()) {
+      throw new AppError("رقم الطلب مطلوب", 400);
+    }
+    const orderId = params.orderId.trim();
+    const content = sanitizeChatText(params.content);
+    if (!content && !imageFile) {
+      throw new AppError("أرسل نص الرسالة أو صورة", 400);
+    }
 
     const order = await prisma.order.findUnique({
       where: {
@@ -908,8 +932,13 @@ export class MessagesController {
         receiptNumber: true,
         status: true,
         secondaryStatus: true,
+        clientId: true,
       },
     });
+
+    if (!order) {
+      throw new AppError("الطلب غير موجود", 404);
+    }
 
     if (
       order?.status === "REGISTERED" ||
@@ -925,18 +954,18 @@ export class MessagesController {
         order?.status === "REPLACED" ||
         order?.status === "PARTIALLY_RETURNED") &&
       order.secondaryStatus !== "WITH_AGENT" &&
-      loggedInUser.role === "CLIENT"
+      user.role === "CLIENT"
     ) {
       throw new AppError("الطلب راجع وليس مع المندوب", 400);
     }
 
     if (
-      loggedInUser.role === "CLIENT_ASSISTANT" ||
-      loggedInUser.role === "EMPLOYEE_CLIENT_ASSISTANT"
+      user.role === "CLIENT_ASSISTANT" ||
+      user.role === "EMPLOYEE_CLIENT_ASSISTANT"
     ) {
       const clientAssistant = await prisma.employee.findUnique({
         where: {
-          id: loggedInUser.id,
+          id: user.id,
         },
         select: {
           permissions: true,
@@ -947,10 +976,9 @@ export class MessagesController {
       }
     }
 
-    if (req.file) {
-      const file = req.file as Express.MulterS3.File;
-      image = file.location;
-    }
+    // Too fast / repeated text, then the image (checked and stored only now).
+    assertChatSendAllowed(user.id, orderId, content);
+    const image = imageFile ? await storeChatImage(imageFile) : undefined;
 
     let chat = await prisma.chat.findFirst({
       where: {
@@ -998,8 +1026,8 @@ export class MessagesController {
 
     const message = await prisma.message.create({
       data: {
-        content: content ? content : "",
-        image: image,
+        content,
+        image,
         Chat: {
           connect: {
             id: chat.id,
@@ -1007,7 +1035,7 @@ export class MessagesController {
         },
         createdBy: {
           connect: {
-            id: loggedInUser.id,
+            id: user.id,
           },
         },
       },
@@ -1015,6 +1043,7 @@ export class MessagesController {
         id: true,
         content: true,
         image: true,
+        createdAt: true,
         seenByBranchManager: true,
         seenByCompanyManager: true,
         seenByClient: true,
@@ -1031,7 +1060,24 @@ export class MessagesController {
     });
 
     let chatMembers = await this.getOrderChatMembers(orderId);
-    chatMembers = chatMembers.filter((e) => +e !== +loggedInUser.id);
+    chatMembers = chatMembers.filter((e) => +e !== +user.id);
+
+    recordChatSend(user.id, orderId, content);
+
+    // Live chat of the client developer API (the order's client).
+    emitToClientApi(order.clientId, "message", {
+      chatId: chat.id,
+      orderId: chat.orderId,
+      receiptNumber: chat.Order?.receiptNumber ?? order.receiptNumber,
+      message: {
+        id: message.id,
+        content: message.content,
+        image: message.image,
+        createdAt: message.createdAt,
+        fromMe: message.createdBy?.id === order.clientId,
+        sender: message.createdBy,
+      },
+    });
 
     io.to(`chat_${chat.orderId}`).emit("newChatMessage", {
       ...message,
@@ -1046,11 +1092,13 @@ export class MessagesController {
         receiptNumber: chat.Order?.receiptNumber,
       });
     });
-    // const chats=await this.getUserChats(loggedInUser.id)
+    // const chats=await this.getUserChats(user.id)
 
     chatMembers.forEach(async (e) => {
       await sendNotification({
-        title: `رساله جديده "${content}"`,
+        title: content
+          ? `رساله جديده "${content.length > 80 ? `${content.slice(0, 80)}…` : content}"`
+          : "صورة جديدة",
         content: `هناك رساله جديده للطلب رقم ${orderId}`,
         userID: e,
         orderId: order?.id,
@@ -1058,6 +1106,20 @@ export class MessagesController {
         receiptNumber: order?.receiptNumber,
         forChat: true,
       });
+    });
+
+    return {chatId: chat.id, orderId: chat.orderId, message};
+  };
+
+  sendMessage = catchAsync(async (req, res) => {
+    const {content, orderId} = req.body;
+    const loggedInUser = res.locals.user as loggedInUserType;
+
+    await this.postOrderMessage({
+      orderId,
+      content,
+      imageFile: req.file,
+      user: loggedInUser,
     });
 
     res.status(201).json({message: "success"});

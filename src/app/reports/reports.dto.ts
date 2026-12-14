@@ -351,6 +351,11 @@ export const ReportsFiltersOpenAPISchema = generateSchema(ReportsFiltersSchema);
 
 /* --------------------------------------------------------------- */
 
+/** Several reports in one PDF file (e.g. after «سحب لجميع المناديب»), in this order. */
+export const ReportsMergedPDFSchema = z.object({
+  reportsIDs: z.array(z.coerce.number().int().positive()).min(1).max(200),
+});
+
 export const ReportsReportPDFCreateSchema = z.object({
   reportsIDs: z.array(z.coerce.number()).min(1).or(z.literal("*")),
   type: z.nativeEnum(ReportType),

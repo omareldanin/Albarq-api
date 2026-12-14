@@ -294,6 +294,9 @@ exports.OrdersFiltersSchema = zod_1.z.object({
     startDate: zod_1.z.coerce.date().optional(),
     endDate: zod_1.z.coerce.date().optional(),
     deliveryDate: zod_1.z.coerce.date().optional(),
+    /** تاريخ تحديث الحالة من / إلى: exact instants (date and time). */
+    statusUpdatedFrom: zod_1.z.coerce.date().optional(),
+    statusUpdatedTo: zod_1.z.coerce.date().optional(),
     startDeliveryDate: zod_1.z.coerce.date().optional(),
     endDeliveryDate: zod_1.z.coerce.date().optional(),
     governorate: zod_1.z.nativeEnum(client_1.Governorate).optional(),

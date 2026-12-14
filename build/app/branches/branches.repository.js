@@ -16,6 +16,9 @@ class BranchesRepository {
             minified: filters.minified ?? false,
             getAll: filters.getAll ?? false,
             branchID: filters.branchID ?? null,
+            getChilds: filters.getChilds ?? false,
+            branchType: filters.branchType ?? null,
+            parentBranchID: filters.parentBranchID ?? null,
         })}`;
     }
     async createBranch(companyID, data) {
@@ -75,6 +78,12 @@ class BranchesRepository {
                         }
                         : undefined,
                 },
+                filters.branchType === "child"
+                    ? { parentBranchId: { not: null } }
+                    : filters.branchType === "main"
+                        ? { parentBranchId: null }
+                        : {},
+                filters.parentBranchID ? { parentBranchId: filters.parentBranchID } : {},
                 {
                     OR: [
                         {

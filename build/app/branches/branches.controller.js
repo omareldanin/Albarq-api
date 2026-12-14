@@ -55,6 +55,13 @@ class BranchesController {
         const locationID = req.query.location_id
             ? +req.query.location_id
             : undefined;
+        // الفروع الداخلية: "main" = branches without a parent, "child" = internal branches.
+        const branchType = req.query.branch_type === "main" || req.query.branch_type === "child"
+            ? req.query.branch_type
+            : undefined;
+        const parentBranchID = req.query.parent_branch_id && Number.isInteger(+req.query.parent_branch_id)
+            ? +req.query.parent_branch_id
+            : undefined;
         // Pagination
         let size = req.query.size ? +req.query.size : 10;
         if (size > 500 && minified !== true) {
@@ -77,6 +84,8 @@ class BranchesController {
             minified: minified,
             getAll,
             getChilds,
+            branchType,
+            parentBranchID,
         });
         // Response
         res.status(200).json({
