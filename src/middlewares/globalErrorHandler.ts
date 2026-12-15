@@ -13,6 +13,10 @@ const handlePrismaError = (err: Prisma.PrismaClientKnownRequestError) => {
     // const errCause = errMeta?.cause;
 
     switch (err.code) {
+        case "P2024": {
+            // No free database connection in time (pool exhausted): temporary, retry later.
+            return new AppError("الخادم مشغول حالياً، حاول مرة أخرى بعد قليل", 503);
+        }
         case "P2002": {
             // handling duplicate key errors
 

@@ -1,6 +1,5 @@
-import crypto from "crypto";
 import type {Namespace, Server} from "socket.io";
-import {prisma} from "../database/db";
+import {lookupClientApiKey} from "./clientApiKeyCache";
 import {Logger} from "./logger";
 
 /**
@@ -30,12 +29,10 @@ export const setupClientApiSocket = (io: Server) => {
         readKey(socket.handshake.headers["x-api-key"]);
       if (!key) return next(new Error("Invalid authentication token"));
 
-      const apiKeyHash = crypto.createHash("sha256").update(key).digest("hex");
-      const client = await prisma.client.findFirst({
-        where: {apiKeyHash, deleted: false},
-        select: {id: true},
-      });
-      if (!client) return next(new Error("Invalid authentication token"));
+      const client = await lookupClientApiKey(key);
+      if (!client || client.deleted) {
+        return next(new Error("Invalid authentication token"));
+      }
 
       socket.data.clientId = client.id;
       next();

@@ -543,13 +543,10 @@ export class CustomerOutputController {
       });
     }
 
-    // update orders timeline
-    for (const order of orders) {
-      if (!order) {
-        continue;
-      }
-      await ordersRepository.updateOrderTimeline({
-        orderID: order.id,
+    // update orders timeline (one insert for all the orders)
+    await ordersRepository.createOrderTimelines(
+      orders.filter((order) => !!order).map((order) => ({
+        orderID: order!.id,
         data: {
           type: "REPORT_CREATE",
           date: reportData?.createdAt,
@@ -566,8 +563,8 @@ export class CustomerOutputController {
             reportData?.type,
           )} برقم ${reportData?.id}`,
         },
-      });
-    }
+      })),
+    );
 
     // TODO
     const pdf = await generateReport(

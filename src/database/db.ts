@@ -4,11 +4,9 @@ import {PrismaClient, type Prisma} from "@prisma/client";
 import {calculatePagesCount, calculateSkip} from "../lib/pagination";
 
 const prismaX = new PrismaClient({
+  // No "query" event: nothing listens to it (the listeners below are commented out), and
+  // emitting it costs CPU on every query. Add it back together with a listener when needed.
   log: [
-    {
-      emit: "event",
-      level: "query",
-    },
     {
       emit: "event",
       level: "error",

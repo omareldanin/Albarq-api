@@ -173,6 +173,7 @@ model Client {
 
   @@index([companyId])
   @@index([branchId])
+  @@index([apiKeyHash])
 }
 
 model EmployeeClientCommission {
@@ -322,6 +323,7 @@ model ReceivingAgentClients {
   client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@id([agentId, clientId])
+  @@index([clientId], map: "ReceivingAgentClients_clientId_idx")
 }
 
 model InquiryEmployeesBranches {
@@ -438,6 +440,8 @@ model Company {
   clientLoans               ClientLoan[]
   branchLoans               BranchLoan[]
   clientReportRequests      ClientReportRequest[]
+
+  @@index([apiKeyHash])
 }
 
 model InquiryEmployeesCompanies {
@@ -586,11 +590,17 @@ model Order {
   @@index([deliveryAgentId, deliveryDate])
   @@index([companyId, receiptNumber])
   @@index([receiptNumber, deleted], map: "order_receipt_deleted_idx")
-  @@index([recipientPhones(ops: ArrayOps)], type: Gin, map: "order_recipient_phones_gin_idx")
   @@index([recipientName(ops: raw("gin_trgm_ops"))], type: Gin, map: "order_recipient_name_trgm_idx")
   @@index([recipientAddress(ops: raw("gin_trgm_ops"))], type: Gin, map: "order_recipient_address_trgm_idx")
   @@index([repositoryId, secondaryStatus, deleted])
   @@index([companyId, deleted, status, branchId, createdAt(sort: Desc)])
+  // Store / location filters: orders page, client reports per store, inquiry employees scope.
+  @@index([storeId, deleted, createdAt(sort: Desc)], map: "Order_storeId_deleted_createdAt_idx")
+  @@index([locationId], map: "Order_locationId_idx")
+  // Branch forwarding pages and branch reports (صادر / وارد), saved PDFs.
+  @@index([forwardedBranchId, deleted, createdAt(sort: Desc)], map: "Order_forwardedBranchId_deleted_createdAt_idx")
+  @@index([receivedBranchId, deleted, createdAt(sort: Desc)], map: "Order_receivedBranchId_deleted_createdAt_idx")
+  @@index([pdfId], map: "Order_pdfId_idx")
 }
 
 model Chat {
@@ -602,7 +612,8 @@ model Chat {
   Order            Order?    @relation(fields: [orderId], references: [id])
   messages         Message[]
 
-  @@index([orderId])
+  // Chats list, latest activity first.
+  @@index([updatedAt(sort: Desc)], map: "Chat_updatedAt_idx")
 }
 
 model Message {
@@ -639,7 +650,6 @@ model MessageSeen {
 
   @@unique([messageId, userId])
   @@index([userId, messageId], map: "idx_seenBy_user_message")
-  @@index([messageId], map: "idx_seenBy_message")
 }
 
 model CustomerOutput {
@@ -655,6 +665,9 @@ model CustomerOutput {
   order              Order?      @relation(fields: [orderId], references: [id], onDelete: Cascade)
   repository         Repository? @relation(fields: [repositoryId], references: [id])
   store              Store?      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([orderId], map: "CustomerOutput_orderId_idx")
+  @@index([repositoryId], map: "CustomerOutput_repositoryId_idx")
 }
 
 model ClientOrderReceipt {
@@ -671,6 +684,8 @@ model ClientOrderReceipt {
   order         Order?
 
   @@index([storeId])
+  // Paper receipt lookup when an order is created with a receipt.
+  @@index([receiptNumber], map: "ClientOrderReceipt_receiptNumber_idx")
 }
 
 model OrderTimeline {
@@ -684,8 +699,6 @@ model OrderTimeline {
   createdAt DateTime          @default(now())
   order     Order             @relation(fields: [orderId], references: [id])
 
-  @@index([orderId, createdAt])
-  @@index([orderId, type, createdAt])
   @@index([orderId, createdAt(sort: Desc)], map: "idx_order_timeline_order_created_desc")
   @@index([orderId, type, createdAt(sort: Desc)], map: "idx_order_timeline_order_type_created_desc")
 }
@@ -728,6 +741,8 @@ model TicketResponse {
   createdById Int?
   createdBy   User?   @relation(fields: [createdById], references: [id])
   Ticket      Ticket? @relation(fields: [ticketId], references: [id])
+
+  @@index([ticketId], map: "TicketResponse_ticketId_idx")
 }
 
 model OrdersInquiryEmployees {
@@ -794,6 +809,10 @@ model Report {
   @@index([companyId])
   @@index([deleted])
   @@index([deleted, activeProfit])
+  // Reports pages: company + type (+ deleted), newest first.
+  @@index([companyId, type, deleted, id(sort: Desc)], map: "Report_companyId_type_deleted_id_idx")
+  // Treasury / profit totals by date range.
+  @@index([companyId, deleted, createdAt], map: "Report_companyId_deleted_createdAt_idx")
 }
 
 model SavedPdf {
@@ -843,6 +862,7 @@ model ClientReport {
   @@index([storeId, secondaryType])
   @@index([id, secondaryType])
   @@index([clientId, secondaryType, id])
+  @@index([receivingAgentId], map: "ClientReport_receivingAgentId_idx")
 }
 
 model RepositoryReport {
@@ -958,6 +978,8 @@ model OrderProducts {
   size      Size?   @relation(fields: [sizeId], references: [id])
 
   @@id([productId, orderId])
+  // Loading the products of orders (the primary key starts with productId).
+  @@index([orderId], map: "OrderProducts_orderId_idx")
 }
 
 model Size {

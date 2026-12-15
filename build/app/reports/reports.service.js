@@ -994,9 +994,9 @@ class ReportsService {
         if (!deletedReport)
             return;
         const orders = this.extractOrders(deletedReport);
-        // 🚀 Run in parallel instead of sequential loop
+        // One insert for all the orders (was one query per order, all at once).
         if (orders.length > 0) {
-            await Promise.all(orders.map((order) => ordersRepository.updateOrderTimeline({
+            await ordersRepository.createOrderTimelines(orders.map((order) => ({
                 orderID: order.id,
                 data: {
                     type: "REPORT_DELETE",

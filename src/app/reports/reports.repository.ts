@@ -855,16 +855,14 @@ export class ReportsRepository {
           id: true,
         },
       });
-      orders.forEach(async (order) => {
-        await prisma.order.update({
-          where: {
-            id: order.id,
-          },
-          data: {
-            repositoryId: data.reportData.repositoryID,
-            branchId: repository?.branchId,
-          },
-        });
+      // One awaited query instead of one unawaited update per order (those grabbed every
+      // pool connection at once, and a failure crashed the process as an unhandled rejection).
+      await prisma.order.updateMany({
+        where: {id: {in: orders.map((order) => order.id)}},
+        data: {
+          repositoryId: data.reportData.repositoryID,
+          branchId: repository?.branchId,
+        },
       });
     }
     if (

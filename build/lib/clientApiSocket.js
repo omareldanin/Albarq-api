@@ -1,11 +1,7 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.disconnectClientApiSockets = exports.emitToClientApi = exports.setupClientApiSocket = exports.CLIENT_API_NAMESPACE = void 0;
-const crypto_1 = __importDefault(require("crypto"));
-const db_1 = require("../database/db");
+const clientApiKeyCache_1 = require("./clientApiKeyCache");
 const logger_1 = require("./logger");
 /**
  * Live chat for the client developer API: a socket.io namespace authenticated with the
@@ -27,13 +23,10 @@ const setupClientApiSocket = (io) => {
                 readKey(socket.handshake.headers["x-api-key"]);
             if (!key)
                 return next(new Error("Invalid authentication token"));
-            const apiKeyHash = crypto_1.default.createHash("sha256").update(key).digest("hex");
-            const client = await db_1.prisma.client.findFirst({
-                where: { apiKeyHash, deleted: false },
-                select: { id: true },
-            });
-            if (!client)
+            const client = await (0, clientApiKeyCache_1.lookupClientApiKey)(key);
+            if (!client || client.deleted) {
                 return next(new Error("Invalid authentication token"));
+            }
             socket.data.clientId = client.id;
             next();
         }

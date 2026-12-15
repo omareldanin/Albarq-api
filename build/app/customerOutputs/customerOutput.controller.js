@@ -469,29 +469,24 @@ class CustomerOutputController {
                 userID: store?.clientId,
             });
         }
-        // update orders timeline
-        for (const order of orders) {
-            if (!order) {
-                continue;
-            }
-            await ordersRepository.updateOrderTimeline({
-                orderID: order.id,
-                data: {
-                    type: "REPORT_CREATE",
-                    date: reportData?.createdAt,
-                    old: null,
-                    new: {
-                        id: reportData?.id,
-                        type: reportData?.type,
-                    },
-                    by: {
-                        id: loggedInUser.id,
-                        name: loggedInUser.name,
-                    },
-                    message: `تم انشاء كشف راجع ${(0, localize_1.localizeReportType)(reportData?.type)} برقم ${reportData?.id}`,
+        // update orders timeline (one insert for all the orders)
+        await ordersRepository.createOrderTimelines(orders.filter((order) => !!order).map((order) => ({
+            orderID: order.id,
+            data: {
+                type: "REPORT_CREATE",
+                date: reportData?.createdAt,
+                old: null,
+                new: {
+                    id: reportData?.id,
+                    type: reportData?.type,
                 },
-            });
-        }
+                by: {
+                    id: loggedInUser.id,
+                    name: loggedInUser.name,
+                },
+                message: `تم انشاء كشف راجع ${(0, localize_1.localizeReportType)(reportData?.type)} برقم ${reportData?.id}`,
+            },
+        })));
         // TODO
         const pdf = await (0, generateReport_1.generateReport)(type === "client"
             ? "CLIENT"

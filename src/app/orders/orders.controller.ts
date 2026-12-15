@@ -3117,33 +3117,34 @@ export class OrdersController {
     const cleanString = (value: any) =>
       !value || value === "NULL" ? null : value;
 
-    // 2️⃣ Run updates
-    await Promise.all(
-      rows.map(async (row) => {
-        if (!row.id || !row.status) {
-          skippedIds.push(row.id);
-          return;
-        }
+    // 2️⃣ Run updates, 10 at a time (all at once took every database connection on big files)
+    const runRow = async (row: (typeof rows)[number]) => {
+      if (!row.id || !row.status) {
+        skippedIds.push(row.id);
+        return;
+      }
 
-        const result = await prisma.order.updateMany({
-          where: {id: row.id},
-          data: {
-            status: row.status,
-            secondaryStatus: cleanString(row.secondaryStatus),
-            forwardedBranchId: cleanInt(row.forwardedBranchId),
-            receivedBranchId: cleanInt(row.receivedBranchId),
-            deliveryAgentId: cleanInt(row.deliveryAgentId),
-            branchId: cleanInt(row.branchId),
-          },
-        });
+      const result = await prisma.order.updateMany({
+        where: {id: row.id},
+        data: {
+          status: row.status,
+          secondaryStatus: cleanString(row.secondaryStatus),
+          forwardedBranchId: cleanInt(row.forwardedBranchId),
+          receivedBranchId: cleanInt(row.receivedBranchId),
+          deliveryAgentId: cleanInt(row.deliveryAgentId),
+          branchId: cleanInt(row.branchId),
+        },
+      });
 
-        if (result.count > 0) {
-          updatedIds.push(row.id);
-        } else {
-          skippedIds.push(row.id);
-        }
-      }),
-    );
+      if (result.count > 0) {
+        updatedIds.push(row.id);
+      } else {
+        skippedIds.push(row.id);
+      }
+    };
+    for (let i = 0; i < rows.length; i += 10) {
+      await Promise.all(rows.slice(i, i + 10).map(runRow));
+    }
 
     res.status(200).json({
       status: "success",

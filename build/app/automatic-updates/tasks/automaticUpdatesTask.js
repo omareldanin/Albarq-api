@@ -40,6 +40,19 @@ const automaticUpdatesTask = async () => {
                 },
             });
             for (const automaticUpdate of automaticUpdates) {
+                // Performance: the update-hour check below is the same for every order of this rule,
+                // so when it fails, skip the rule without loading its orders (this task runs every
+                // 10 minutes). Same result as checking it per order.
+                {
+                    const updateHour = automaticUpdate.updateAt === 24 ? 0 : automaticUpdate.updateAt;
+                    const currentHour = currentDate.getHours();
+                    const currentMinutes = currentDate.getMinutes();
+                    const hourNotReached = automaticUpdate.updateAt === 24
+                        ? !(currentHour === 23 && currentMinutes >= 50)
+                        : currentHour < updateHour;
+                    if (hourNotReached)
+                        continue;
+                }
                 const orders = await db_1.prisma.order.findMany({
                     where: {
                         companyId: company.id,
@@ -48,6 +61,13 @@ const automaticUpdatesTask = async () => {
                             ? automaticUpdate.notes
                             : undefined,
                         branchId: automaticUpdate.branch.id,
+                        // Performance: only orders old enough for checkAfter (the same check is kept
+                        // per order below), instead of loading them all.
+                        updatedAt: automaticUpdate.checkAfter
+                            ? {
+                                lte: new Date(currentDate.getTime() - automaticUpdate.checkAfter * 3600 * 1000),
+                            }
+                            : undefined,
                     },
                     select: {
                         id: true,

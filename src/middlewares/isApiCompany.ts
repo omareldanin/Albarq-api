@@ -9,38 +9,43 @@ export const isApiCompany = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const apiKey = req.header("x-api-key");
-  const authToken = req.headers.authorization?.replace("Bearer ", "");
+  // Express 4 doesn't catch errors of async middlewares (see isApiClient).
+  try {
+    const apiKey = req.header("x-api-key");
+    const authToken = req.headers.authorization?.replace("Bearer ", "");
 
-  if (apiKey && authToken && apiKey !== authToken) {
-    return next(new AppError("Conflicting credentials", 401));
-  }
+    if (apiKey && authToken && apiKey !== authToken) {
+      return next(new AppError("Conflicting credentials", 401));
+    }
 
-  const secret = apiKey ?? authToken;
+    const secret = apiKey ?? authToken;
 
-  if (!secret) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid authentication token",
+    if (!secret) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication token",
+      });
+    }
+
+    const apiKeyHash = crypto.createHash("sha256").update(secret).digest("hex");
+
+    const company = await prisma.company.findFirst({
+      where: {apiKeyHash},
+      select: {id: true, name: true, targetCompanyId: true},
     });
+
+    if (!company) {
+      return next(new AppError("Invalid API Key", 401));
+    }
+
+    res.locals.user = {
+      id: company.id,
+      name: company.name,
+      companyID: company.targetCompanyId,
+    } as loggedInUserType;
+
+    next();
+  } catch (error) {
+    next(error);
   }
-
-  const apiKeyHash = crypto.createHash("sha256").update(secret).digest("hex");
-
-  const company = await prisma.company.findFirst({
-    where: {apiKeyHash},
-    select: {id: true, name: true, targetCompanyId: true},
-  });
-
-  if (!company) {
-    return next(new AppError("Invalid API Key", 401));
-  }
-
-  res.locals.user = {
-    id: company.id,
-    name: company.name,
-    companyID: company.targetCompanyId,
-  } as loggedInUserType;
-
-  next();
 };

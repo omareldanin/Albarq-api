@@ -2685,8 +2685,8 @@ class OrdersController {
         const skippedIds = [];
         const cleanInt = (value) => !value || value === "NULL" ? null : Number(value);
         const cleanString = (value) => !value || value === "NULL" ? null : value;
-        // 2️⃣ Run updates
-        await Promise.all(rows.map(async (row) => {
+        // 2️⃣ Run updates, 10 at a time (all at once took every database connection on big files)
+        const runRow = async (row) => {
             if (!row.id || !row.status) {
                 skippedIds.push(row.id);
                 return;
@@ -2708,7 +2708,10 @@ class OrdersController {
             else {
                 skippedIds.push(row.id);
             }
-        }));
+        };
+        for (let i = 0; i < rows.length; i += 10) {
+            await Promise.all(rows.slice(i, i + 10).map(runRow));
+        }
         res.status(200).json({
             status: "success",
             totalRows: rows.length,

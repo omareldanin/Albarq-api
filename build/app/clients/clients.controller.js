@@ -51,6 +51,7 @@ const clients_repository_1 = require("./clients.repository");
 const clients_filters_1 = require("./clients.filters");
 const crypto_1 = __importDefault(require("crypto"));
 const clientApiSocket_1 = require("../../lib/clientApiSocket");
+const clientApiKeyCache_1 = require("../../lib/clientApiKeyCache");
 const db_1 = require("../../database/db");
 const zod_1 = require("zod");
 const clientsRepository = new clients_repository_1.ClientsRepository();
@@ -64,7 +65,8 @@ const issueClientApiKey = async (clientId) => {
         where: { id: clientId },
         data: { apiKeyHash },
     });
-    // Live chat connections opened with the old key must reconnect with the new one.
+    // The old key stops working at once, and live chat connections opened with it close.
+    (0, clientApiKeyCache_1.forgetClientApiKeys)(clientId);
     (0, clientApiSocket_1.disconnectClientApiSockets)(clientId);
     return rawApiKey;
 };
@@ -186,6 +188,7 @@ class ClientsController {
             where: { id: client.id },
             data: { apiKeyHash: null },
         });
+        (0, clientApiKeyCache_1.forgetClientApiKeys)(client.id);
         (0, clientApiSocket_1.disconnectClientApiSockets)(client.id);
         res.status(200).json({ status: "success" });
     });

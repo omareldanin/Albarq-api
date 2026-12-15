@@ -1265,27 +1265,25 @@ export class ReportsService {
 
     const orders = this.extractOrders(deletedReport);
 
-    // 🚀 Run in parallel instead of sequential loop
+    // One insert for all the orders (was one query per order, all at once).
     if (orders.length > 0) {
-      await Promise.all(
-        orders.map((order: {id: string; receiptNumber: string}) =>
-          ordersRepository.updateOrderTimeline({
-            orderID: order.id,
-            data: {
-              type: "REPORT_DELETE",
-              date: deletedReport.updatedAt || new Date(),
-              old: {
-                id: reportID,
-                type: deletedReport.type,
-              },
-              new: null,
-              by: {id: userId, name},
-              message: `تم حذف كشف ${localizeReportType(
-                deletedReport.type,
-              )} برقم ${reportID}`,
+      await ordersRepository.createOrderTimelines(
+        orders.map((order: {id: string; receiptNumber: string}) => ({
+          orderID: order.id,
+          data: {
+            type: "REPORT_DELETE",
+            date: deletedReport.updatedAt || new Date(),
+            old: {
+              id: reportID,
+              type: deletedReport.type,
             },
-          }),
-        ),
+            new: null,
+            by: {id: userId, name},
+            message: `تم حذف كشف ${localizeReportType(
+              deletedReport.type,
+            )} برقم ${reportID}`,
+          },
+        })),
       );
     }
     await this.handleNotifications(deletedReport);

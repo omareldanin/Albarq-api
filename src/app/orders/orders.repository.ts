@@ -4759,6 +4759,29 @@ export class OrdersRepository {
     return orderTimeline.map(orderTimelineReform);
   }
 
+  /**
+   * Same rows as calling updateOrderTimeline for each entry, written with one query per
+   * 1000 entries instead of one per order (a report with thousands of orders used to send
+   * thousands of inserts at once and take every database connection).
+   */
+  async createOrderTimelines(
+    entries: {orderID: string; data: OrderTimelinePieceType}[],
+  ) {
+    for (let i = 0; i < entries.length; i += 1000) {
+      await prisma.orderTimeline.createMany({
+        data: entries.slice(i, i + 1000).map((entry) => ({
+          orderId: entry.orderID,
+          type: entry.data.type,
+          by: entry.data.by,
+          old: JSON.stringify(entry.data.old),
+          new: JSON.stringify(entry.data.new),
+          message: entry.data.message,
+          createdAt: entry.data.date,
+        })),
+      });
+    }
+  }
+
   async updateOrderTimeline(data: {
     orderID: string;
     data: OrderTimelinePieceType;
