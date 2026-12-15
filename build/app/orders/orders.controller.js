@@ -143,6 +143,53 @@ const ordersFiltersInput = (query) => ({
     limit: query.limit,
     branch_report_for_report: query.branch_report_for_report,
 });
+/**
+ * Orders counted on the client-reports "stores" table (GET /orders/getByStore):
+ * delivered / partially returned / replaced, confirmed, not deleted, not yet in
+ * a delivered client report, and belonging to (or forwarded from) the company.
+ * Shared with GET /orders/getByStore/orders so a store's order list always
+ * matches its row on that table.
+ */
+const getStoresOrdersWhere = async (query, loggedInUser) => {
+    const { receivingAgentId, clientId, storeId } = query;
+    let inquiryClientsIDs = undefined;
+    if (receivingAgentId) {
+        const inquiryEmployeeStuff = await employeesRepository.getInquiryEmployeeStuff({
+            employeeID: +receivingAgentId,
+        });
+        inquiryClientsIDs =
+            inquiryEmployeeStuff.inquiryClients &&
+                inquiryEmployeeStuff.inquiryClients.length > 0
+                ? inquiryEmployeeStuff.inquiryClients
+                : undefined;
+    }
+    return {
+        AND: [
+            { clientId: clientId ? +clientId : { in: inquiryClientsIDs } },
+            { storeId: storeId ? +storeId : { in: inquiryClientsIDs } },
+            { status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] } },
+            {
+                deleted: false,
+            },
+            {
+                confirmed: true,
+            },
+            {
+                OR: [
+                    {
+                        companyId: loggedInUser.companyID,
+                    },
+                    {
+                        forwardedFromId: loggedInUser.companyID,
+                    },
+                ],
+            },
+            {
+                hasDeliveredClientReport: false,
+            },
+        ],
+    };
+};
 class OrdersController {
     getReceivingManagerAgents = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const status = receivingAgentManager_1.managerStatusSchema.parse(req.query.status);
@@ -2002,47 +2049,11 @@ class OrdersController {
     });
     getReceivingAgentStores = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const loggedInUser = res.locals.user;
-        const { receivingAgentId, clientId, storeId } = req.query;
-        let inquiryClientsIDs = undefined;
-        if (receivingAgentId) {
-            const inquiryEmployeeStuff = await employeesRepository.getInquiryEmployeeStuff({
-                employeeID: +receivingAgentId,
-            });
-            inquiryClientsIDs =
-                inquiryEmployeeStuff.inquiryClients &&
-                    inquiryEmployeeStuff.inquiryClients.length > 0
-                    ? inquiryEmployeeStuff.inquiryClients
-                    : undefined;
-        }
+        const { receivingAgentId, clientId } = req.query;
         // aggregate orders for these clients
         const aggregatedOrders = await db_1.prisma.order.groupBy({
             by: ["storeId"],
-            where: {
-                AND: [
-                    { clientId: clientId ? +clientId : { in: inquiryClientsIDs } },
-                    { storeId: storeId ? +storeId : { in: inquiryClientsIDs } },
-                    { status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] } },
-                    {
-                        deleted: false,
-                    },
-                    {
-                        confirmed: true,
-                    },
-                    {
-                        OR: [
-                            {
-                                companyId: loggedInUser.companyID,
-                            },
-                            {
-                                forwardedFromId: loggedInUser.companyID,
-                            },
-                        ],
-                    },
-                    {
-                        hasDeliveredClientReport: false,
-                    },
-                ],
-            },
+            where: await getStoresOrdersWhere(req.query, loggedInUser),
             _count: { id: true },
             _sum: {
                 totalCost: true,
@@ -2099,6 +2110,65 @@ class OrdersController {
         res.status(200).json({
             status: "success",
             data: result,
+        });
+    });
+    /** The orders behind one row of GET /orders/getByStore (same filter), paginated. */
+    getReceivingAgentStoreOrders = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const loggedInUser = res.locals.user;
+        if (!req.query.storeId || Number.isNaN(+req.query.storeId)) {
+            throw new AppError_1.AppError("storeId مطلوب", 400);
+        }
+        const page = Math.max(1, Number(req.query.page) || 1);
+        const size = Math.min(100, Math.max(1, Number(req.query.size) || 20));
+        const where = await getStoresOrdersWhere(req.query, loggedInUser);
+        const [orders, totals] = await Promise.all([
+            db_1.prisma.order.findMany({
+                where,
+                orderBy: { createdAt: "desc" },
+                skip: (page - 1) * size,
+                take: size,
+                select: {
+                    id: true,
+                    receiptNumber: true,
+                    recipientName: true,
+                    recipientPhones: true,
+                    governorate: true,
+                    status: true,
+                    secondaryStatus: true,
+                    totalCost: true,
+                    paidAmount: true,
+                    deliveryCost: true,
+                    clientNet: true,
+                    createdAt: true,
+                    location: { select: { id: true, name: true } },
+                },
+            }),
+            db_1.prisma.order.aggregate({
+                where,
+                _count: { id: true },
+                _sum: {
+                    totalCost: true,
+                    paidAmount: true,
+                    deliveryCost: true,
+                    clientNet: true,
+                },
+            }),
+        ]);
+        const count = totals._count.id;
+        res.status(200).json({
+            status: "success",
+            page,
+            pagesCount: Math.max(1, Math.ceil(count / size)),
+            data: {
+                orders,
+                ordersMetaData: {
+                    count,
+                    totalCost: totals._sum.totalCost || 0,
+                    paidAmount: totals._sum.paidAmount || 0,
+                    deliveryCost: totals._sum.deliveryCost || 0,
+                    clientNet: totals._sum.clientNet || 0,
+                },
+            },
         });
     });
     getStatusOrdersStatistics = (0, catchAsync_1.catchAsync)(async (req, res) => {

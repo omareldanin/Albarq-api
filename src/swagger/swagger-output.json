@@ -2212,6 +2212,28 @@
         }
       }
     },
+    "/api/v1/orders/getByStore/orders": {
+      "get": {
+        "tags": [
+          "Orders Routes"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/v1/orders/getByStore": {
       "get": {
         "tags": [

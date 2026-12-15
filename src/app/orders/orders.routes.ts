@@ -426,6 +426,19 @@ router.route("/repository-orders/pdf").post(
     */
 );
 
+router.route("/orders/getByStore/orders").get(
+  isLoggedIn,
+  isAutherized([
+    ...Object.values(AdminRole),
+    ...Object.values(EmployeeRole),
+    ...Object.values(ClientRole),
+  ]),
+  ordersController.getReceivingAgentStoreOrders,
+  /*
+        #swagger.tags = ['Orders Routes']
+    */
+);
+
 router.route("/orders/getByStore").get(
   isLoggedIn,
   isAutherized([

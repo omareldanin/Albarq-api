@@ -180,6 +180,11 @@ router.route("/repository-orders/pdf").post(isLoggedIn_1.isLoggedIn, (0, isAuthe
     ...Object.values(client_1.EmployeeRole),
     ...Object.values(client_1.ClientRole),
 ]), ordersController.getRepositoryOrdersPDF);
+router.route("/orders/getByStore/orders").get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
+    ...Object.values(client_1.AdminRole),
+    ...Object.values(client_1.EmployeeRole),
+    ...Object.values(client_1.ClientRole),
+]), ordersController.getReceivingAgentStoreOrders);
 router.route("/orders/getByStore").get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
     ...Object.values(client_1.AdminRole),
     ...Object.values(client_1.EmployeeRole),
