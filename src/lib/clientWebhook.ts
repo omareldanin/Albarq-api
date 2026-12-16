@@ -1,4 +1,5 @@
 import {OrderStatus} from "@prisma/client";
+import {isOfflineMode} from "../config";
 import dns from "node:dns/promises";
 import net from "node:net";
 import {prisma} from "../database/db";
@@ -110,6 +111,7 @@ export const postClientWebhook = async (params: {
   token?: string | null;
   payload: WebhookPayload;
 }): Promise<WebhookResult> => {
+  if (isOfflineMode) return {ok: false, error: "offline"};
   // New URLs must be https (checked on save). When sending, still block internal
   // addresses (DNS may change later) but keep older http webhooks working.
   const check = await checkWebhookUrl(params.url, {requireHttps: false});

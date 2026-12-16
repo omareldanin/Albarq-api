@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import {isOfflineMode} from "../../../config";
 import path from "node:path";
 import type { ReportType } from "@prisma/client";
 import { AppError } from "../../..//lib/AppError";
@@ -60,6 +61,9 @@ export const generateReport = async (
     const html = await generateHTML(template, { reportData, orders, qrCode });
 
     const pdf = await generatePDF(html, css);
+
+    // Offline device: keep no copy online (the PDF is generated again when opened).
+    if (isOfflineMode) return pdf;
 
     const pdfUrl = await uploadPdfToSpaces(pdf, reportData?.id!!);
 

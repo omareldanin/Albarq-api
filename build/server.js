@@ -17,6 +17,7 @@ const pruneNotifications_job_1 = require("./cron-jobs/pruneNotifications.job");
 const computeProfit_job_1 = require("./cron-jobs/computeProfit.job");
 const backup_1 = require("./backup");
 const clientApiSocket_1 = require("./lib/clientApiSocket");
+const offlineReplicaGuard_job_1 = require("./cron-jobs/offlineReplicaGuard.job");
 const newServer = http_1.default.createServer(app_1.default);
 // Middlewares
 exports.io = new socket_io_1.Server(newServer, {
@@ -48,11 +49,20 @@ exports.io.on("connection", (socket) => {
 const server = newServer.listen(config_1.env.PORT, () => {
     console.info("------------------------------------------------------------------------------------------\n");
     logger_1.Logger.debug(`Starting APP On -> ${address}`);
+    // The offline emergency device runs no scheduled jobs: their changes would be pushed back
+    // to the cloud, which runs the same jobs itself.
+    if (config_1.isOfflineMode) {
+        logger_1.Logger.debug("OFFLINE_MODE: scheduled jobs are off");
+        return;
+    }
     (0, pruneNotifications_job_1.startPruneNotificationsCron)();
     (0, computeProfit_job_1.startDailyProfitCron)();
     automaticUpdatesCronJob_1.automaticUpdatesCronJob.start();
     (0, approveTransactions_job_1.startApproveTransactionsCron)();
     (0, reconcileReportFlags_job_1.startReconcileReportFlagsCron)();
+    // Off until the offline device is installed (OFFLINE_DEVICE=true in .env).
+    if (config_1.env.OFFLINE_DEVICE === "true")
+        (0, offlineReplicaGuard_job_1.startOfflineReplicaGuardCron)();
     backup_1.automaticBackUpCronJob.start();
 });
 process.on("uncaughtException", (err) => {

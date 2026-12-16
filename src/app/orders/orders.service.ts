@@ -7,6 +7,7 @@ import {
   type Governorate,
   type Order,
 } from "@prisma/client";
+import {isOfflineMode} from "../../config";
 import {AppError} from "../../lib/AppError";
 import {localizeOrderStatus} from "../../lib/localize";
 import {Logger} from "../../lib/logger";
@@ -1328,8 +1329,9 @@ export class OrdersService {
           },
         });
       }
-      // Update status
+      // Update status (partner systems; not from the offline device)
       if (
+        !isOfflineMode &&
         (oldOrderData.status !== newOrder.status ||
           newOrder.paidAmount !== oldOrderData.paidAmount) &&
         oldOrderData.forwarded &&

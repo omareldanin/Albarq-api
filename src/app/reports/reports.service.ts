@@ -1,4 +1,5 @@
 import {getReceivingManagerReports} from "../orders/receivingAgentManager";
+import {isOfflineMode} from "../../config";
 import {recordReportMovement, resolveReportWallet} from "../employeeWallets/walletReports";
 import {
   assertBranchDeductionCovered,
@@ -827,7 +828,8 @@ export class ReportsService {
       }
     }
 
-    if (reportData.url && reportData.type !== "REPOSITORY") {
+    // Offline device: the stored copy is on the internet, generate it here instead.
+    if (reportData.url && reportData.type !== "REPOSITORY" && !isOfflineMode) {
       try {
         return await this.fetchPdfFromUrl(reportData.url);
       } catch (err) {

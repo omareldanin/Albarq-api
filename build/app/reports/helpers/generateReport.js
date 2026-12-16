@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.generateReport = void 0;
 const promises_1 = __importDefault(require("node:fs/promises"));
+const config_1 = require("../../../config");
 const node_path_1 = __importDefault(require("node:path"));
 const AppError_1 = require("../../..//lib/AppError");
 const generateHTML_1 = require("../../..//lib/generateHTML");
@@ -54,6 +55,9 @@ const generateReport = async (reportType, reportData, orders) => {
             : undefined;
         const html = await (0, generateHTML_1.generateHTML)(template, { reportData, orders, qrCode });
         const pdf = await (0, generatePDF_1.generatePDF)(html, css);
+        // Offline device: keep no copy online (the PDF is generated again when opened).
+        if (config_1.isOfflineMode)
+            return pdf;
         const pdfUrl = await (0, uploadPdfToSpaces_1.uploadPdfToSpaces)(pdf, reportData?.id);
         await db_1.prisma.report.update({
             where: { id: reportData?.id },

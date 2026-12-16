@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrdersService = void 0;
 const client_1 = require("@prisma/client");
+const config_1 = require("../../config");
 const AppError_1 = require("../../lib/AppError");
 const localize_1 = require("../../lib/localize");
 const logger_1 = require("../../lib/logger");
@@ -1020,9 +1021,10 @@ class OrdersService {
                     },
                 });
             }
-            // Update status
-            if ((oldOrderData.status !== newOrder.status ||
-                newOrder.paidAmount !== oldOrderData.paidAmount) &&
+            // Update status (partner systems; not from the offline device)
+            if (!config_1.isOfflineMode &&
+                (oldOrderData.status !== newOrder.status ||
+                    newOrder.paidAmount !== oldOrderData.paidAmount) &&
                 oldOrderData.forwarded &&
                 oldOrderData.forwardedFromId !== oldOrderData.company.id) {
                 const companyId = oldOrderData.company.id;

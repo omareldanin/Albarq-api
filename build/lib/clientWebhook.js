@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.notifyClientWebhook = exports.postClientWebhook = exports.checkWebhookUrl = void 0;
+const config_1 = require("../config");
 const promises_1 = __importDefault(require("node:dns/promises"));
 const node_net_1 = __importDefault(require("node:net"));
 const db_1 = require("../database/db");
@@ -84,6 +85,8 @@ const checkWebhookUrl = async (raw, options = { requireHttps: true }) => {
 exports.checkWebhookUrl = checkWebhookUrl;
 /** One POST to the client's endpoint. Never throws. */
 const postClientWebhook = async (params) => {
+    if (config_1.isOfflineMode)
+        return { ok: false, error: "offline" };
     // New URLs must be https (checked on save). When sending, still block internal
     // addresses (DNS may change later) but keep older http webhooks working.
     const check = await (0, exports.checkWebhookUrl)(params.url, { requireHttps: false });

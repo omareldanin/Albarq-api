@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReportsService = void 0;
 const receivingAgentManager_1 = require("../orders/receivingAgentManager");
+const config_1 = require("../../config");
 const walletReports_1 = require("../employeeWallets/walletReports");
 const walletBranchLoans_1 = require("../employeeWallets/walletBranchLoans");
 const client_1 = require("@prisma/client");
@@ -645,7 +646,8 @@ class ReportsService {
                 throw new AppError_1.AppError("غير مصرح لك بالاطلاع علي هذا الكشف", 400);
             }
         }
-        if (reportData.url && reportData.type !== "REPOSITORY") {
+        // Offline device: the stored copy is on the internet, generate it here instead.
+        if (reportData.url && reportData.type !== "REPOSITORY" && !config_1.isOfflineMode) {
             try {
                 return await this.fetchPdfFromUrl(reportData.url);
             }

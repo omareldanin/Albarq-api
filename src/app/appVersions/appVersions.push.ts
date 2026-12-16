@@ -1,4 +1,5 @@
 import {Logger} from "../../lib/logger";
+import {isOfflineMode} from "../../config";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 // Expo accepts at most 100 messages per request.
@@ -20,6 +21,7 @@ export const broadcastPush = async (
 ) => {
   let sent = 0;
   let failed = 0;
+  if (isOfflineMode) return {sent, failed: tokens.length};
 
   for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
     const batch = tokens.slice(i, i + BATCH_SIZE);

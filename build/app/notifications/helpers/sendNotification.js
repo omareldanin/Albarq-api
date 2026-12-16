@@ -32,7 +32,8 @@ const sendNotification = async (data) => {
                 fcm: true,
             },
         });
-        if (!user?.fcm) {
+        // Offline device: the notification is saved above; no push without internet.
+        if (!user?.fcm || config_1.isOfflineMode) {
             return;
         }
         const response = await fetch("https://exp.host/--/api/v2/push/send", {

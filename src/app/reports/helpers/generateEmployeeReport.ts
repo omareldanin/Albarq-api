@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import {isOfflineMode} from "../../../config";
 import path from "node:path";
 import {AppError} from "../../../lib/AppError";
 import {generateHTML} from "../../../lib/generateHTML";
@@ -41,6 +42,9 @@ export const generateEmployeeReport = async (
     const html = await generateHTML(template, {reportData, clients});
 
     const pdf = await generatePDF(html, css);
+
+    // Offline device: keep no copy online (the PDF is generated again when opened).
+    if (isOfflineMode) return pdf;
 
     const pdfUrl = await uploadPdfToSpaces(pdf, reportData?.id!!);
 

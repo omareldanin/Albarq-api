@@ -1,5 +1,5 @@
 import admin from "firebase-admin";
-import {env} from "../../../config";
+import {env, isOfflineMode} from "../../../config";
 import {Logger} from "../../../lib/logger";
 import type {NotificationCreateType} from "../notifications.dto";
 import {NotificationsRepository} from "../notifications.repository";
@@ -44,7 +44,8 @@ export const sendNotification = async (data: NotificationCreateType) => {
       },
     });
 
-    if (!user?.fcm) {
+    // Offline device: the notification is saved above; no push without internet.
+    if (!user?.fcm || isOfflineMode) {
       return;
     }
     const response = await fetch("https://exp.host/--/api/v2/push/send", {

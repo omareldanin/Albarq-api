@@ -1,5 +1,5 @@
 import app from "./app";
-import {env} from "./config";
+import {env, isOfflineMode} from "./config";
 import {automaticUpdatesCronJob} from "./cron-jobs/automaticUpdatesCronJob";
 import {Logger} from "./lib/logger";
 
@@ -13,6 +13,7 @@ import {startPruneNotificationsCron} from "./cron-jobs/pruneNotifications.job";
 import {startDailyProfitCron} from "./cron-jobs/computeProfit.job";
 import {automaticBackUpCronJob} from "./backup";
 import {setupClientApiSocket} from "./lib/clientApiSocket";
+import {startOfflineReplicaGuardCron} from "./cron-jobs/offlineReplicaGuard.job";
 const newServer = http.createServer(app);
 
 // Middlewares
@@ -53,11 +54,20 @@ const server = newServer.listen(env.PORT, () => {
   );
   Logger.debug(`Starting APP On -> ${address}`);
 
+  // The offline emergency device runs no scheduled jobs: their changes would be pushed back
+  // to the cloud, which runs the same jobs itself.
+  if (isOfflineMode) {
+    Logger.debug("OFFLINE_MODE: scheduled jobs are off");
+    return;
+  }
+
   startPruneNotificationsCron();
   startDailyProfitCron();
   automaticUpdatesCronJob.start();
   startApproveTransactionsCron();
   startReconcileReportFlagsCron();
+  // Off until the offline device is installed (OFFLINE_DEVICE=true in .env).
+  if (env.OFFLINE_DEVICE === "true") startOfflineReplicaGuardCron();
 
   automaticBackUpCronJob.start();
 });

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.broadcastPush = void 0;
 const logger_1 = require("../../lib/logger");
+const config_1 = require("../../config");
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 // Expo accepts at most 100 messages per request.
 const BATCH_SIZE = 100;
@@ -12,6 +13,8 @@ const BATCH_SIZE = 100;
 const broadcastPush = async (tokens, message) => {
     let sent = 0;
     let failed = 0;
+    if (config_1.isOfflineMode)
+        return { sent, failed: tokens.length };
     for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
         const batch = tokens.slice(i, i + BATCH_SIZE);
         try {

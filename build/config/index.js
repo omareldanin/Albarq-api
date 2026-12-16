@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.env = void 0;
+exports.isOfflineMode = exports.env = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 const zod_1 = __importDefault(require("zod"));
 dotenv_1.default.config();
@@ -31,6 +31,14 @@ const schema = zod_1.default.object({
     PG_DUMP_PATH: zod_1.default.string().optional(),
     // Optional: direct (not pooled) connection string for backups.
     BACKUP_DATABASE_URL: zod_1.default.string().url().optional(),
+    // "true" on the offline emergency device (offline/README.ar.md): no internet services,
+    // no scheduled jobs.
+    OFFLINE_MODE: zod_1.default.enum(["true", "false"]).optional(),
+    // "true" on the server once the offline device is installed: turns on the check that
+    // protects the database disk from its replication slot (offlineReplicaGuard.job.ts).
+    OFFLINE_DEVICE: zod_1.default.enum(["true", "false"]).optional(),
 });
 exports.env = schema.parse(process.env);
+/** Running on the offline emergency device: skip everything that needs the internet. */
+exports.isOfflineMode = exports.env.OFFLINE_MODE === "true";
 //# sourceMappingURL=index.js.map

@@ -1,0 +1,83 @@
+# Albarq offline emergency device. Everything listens on this computer only (127.0.0.1).
+#   db   : PostgreSQL 16, a live copy of the cloud database (always running)
+#   api  : the Albarq API in OFFLINE_MODE   (started only in an emergency: 3-go-offline.bat)
+#   web  : the dashboard                     (started only in an emergency)
+name: albarq-offline
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      POSTGRES_USER: albarq
+      POSTGRES_PASSWORD: albarq
+      POSTGRES_DB: albarq
+    env_file: cloud.env
+    command:
+      - postgres
+      - -c
+      - shared_buffers=4GB
+      - -c
+      - effective_cache_size=10GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - maintenance_work_mem=1GB
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - max_logical_replication_workers=8
+      - -c
+      - max_sync_workers_per_subscription=4
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./:/offline:ro
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  api:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: offline/Dockerfile.api
+    restart: "no"
+    depends_on: [db]
+    env_file: api.env
+    environment:
+      DATABASE_URL: postgresql://albarq:albarq@db:5432/albarq?connection_limit=10&pool_timeout=30
+      OFFLINE_MODE: "true"
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  web:
+    profiles: [app]
+    build:
+      context: ${CLIENT_DIR:-../../Albarq-client}
+      args:
+        VITE_DEV_BASE_URL: http://localhost:3000/api/v1
+        VITE_DEV_IMAGE_BASE_URL: ${IMAGE_BASE_URL:-}
+      dockerfile_inline: |
+        FROM node:22-bookworm-slim AS build
+        WORKDIR /app
+        COPY package.json package-lock.json ./
+        RUN npm ci
+        COPY index.html vite.config.ts tsconfig.json tsconfig.node.json postcss.config.js tailwind.config.cjs components.json ./
+        COPY public ./public
+        COPY src ./src
+        ARG VITE_DEV_BASE_URL
+        ARG VITE_DEV_IMAGE_BASE_URL
+        ENV VITE_DEV_BASE_URL=$$VITE_DEV_BASE_URL VITE_DEV_IMAGE_BASE_URL=$$VITE_DEV_IMAGE_BASE_URL
+        RUN npm run build
+        FROM nginx:1.27-alpine
+        COPY --from=build /app/dist /usr/share/nginx/html
+        RUN printf 'server {\n  listen 80;\n  root /usr/share/nginx/html;\n  location / { try_files $$uri /index.html; }\n}\n' > /etc/nginx/conf.d/default.conf
+    restart: "no"
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  pgdata:
