@@ -1,6 +1,9 @@
 import {getReceivingManagerReports} from "../orders/receivingAgentManager";
 import {isOfflineMode} from "../../config";
-import {recordReportMovement, resolveReportWallet} from "../employeeWallets/walletReports";
+import {
+  recordReportMovement,
+  resolveReportWallet,
+} from "../employeeWallets/walletReports";
 import {
   assertBranchDeductionCovered,
   getOpenBranchDeductions,
@@ -408,7 +411,10 @@ export class ReportsService {
             orderType: data.ordersFilters.orderType,
           })
         : {ids: [] as number[], total: 0, kind: "TO_BRANCH" as const};
-    assertBranchDeductionCovered(openBranchDeductions, reportMetaData.branchNet);
+    assertBranchDeductionCovered(
+      openBranchDeductions,
+      reportMetaData.branchNet,
+    );
 
     const report = await reportsRepository.createReport({
       loggedInUser: data.loggedInUser,
@@ -441,7 +447,8 @@ export class ReportsService {
       reportID: report.id,
     });
     // What the client actually gets for a delivered client report.
-    const clientDue = (reportData?.clientNet || 0) - loansDeduction + clientCredits;
+    const clientDue =
+      (reportData?.clientNet || 0) - loansDeduction + clientCredits;
 
     if (
       data.reportData.type === ReportType.CLIENT &&
@@ -819,7 +826,9 @@ export class ReportsService {
       const type = reportData.type;
 
       if (
-        (type === "CLIENT" && reportData.clientReport?.client.id !== user.id) ||
+        (data.loggedInUser?.role === "CLIENT" &&
+          type === "CLIENT" &&
+          reportData.clientReport?.client.id !== user.id) ||
         (type === "DELIVERY_AGENT" && !isSameBranch) ||
         (type === "BRANCH" &&
           reportData.branchReport?.branch.id !== user.branchId)

@@ -639,7 +639,9 @@ class ReportsService {
         if (user && user.role !== "COMPANY_MANAGER" && !user.mainRepository) {
             const isSameBranch = reportData.createdByBrachId === user.branchId;
             const type = reportData.type;
-            if ((type === "CLIENT" && reportData.clientReport?.client.id !== user.id) ||
+            if ((data.loggedInUser?.role === "CLIENT" &&
+                type === "CLIENT" &&
+                reportData.clientReport?.client.id !== user.id) ||
                 (type === "DELIVERY_AGENT" && !isSameBranch) ||
                 (type === "BRANCH" &&
                     reportData.branchReport?.branch.id !== user.branchId)) {
