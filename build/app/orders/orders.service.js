@@ -694,7 +694,7 @@ class OrdersService {
                 data.orderData.totalCost)) {
             throw new AppError_1.AppError("الطلب محال إلي شركة اخري", 403);
         }
-        if (data.orderData.paidAmount &&
+        if (typeof data.orderData.paidAmount === "number" &&
             !data.loggedInUser.permissions?.includes("CHANGE_CLOSED_ORDER_PAID") &&
             data.orderData.paidAmount !== oldOrderData.paidAmount &&
             (oldOrderData.hasDeliveredClientReport ||
@@ -703,7 +703,7 @@ class OrdersService {
                     r.secondaryType === "DELIVERED") &&
                     r.deleted === false) ||
                 oldOrderData.hasMainReceivedReport)) {
-            data.orderData.paidAmount = oldOrderData.paidAmount;
+            throw new AppError_1.AppError("ليس مصرح لك تغيير المبلغ المدفوع", 400);
         }
         const saveOrder = () => ordersRepository.updateOrder({
             orderID: oldOrderData.id,

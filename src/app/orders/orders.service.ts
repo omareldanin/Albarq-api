@@ -111,8 +111,8 @@ export class OrdersService {
             },
           });
           locationID =
-            locations.find(
-              (l) => isGovernorateNamedLocation(l.name, order.governorate),
+            locations.find((l) =>
+              isGovernorateNamedLocation(l.name, order.governorate),
             )?.id ?? locations[0].id;
         }
 
@@ -235,12 +235,11 @@ export class OrdersService {
         },
       });
       locationID =
-        locations.find(
-          (l) =>
-            isGovernorateNamedLocation(
-              l.name,
-              g as keyof typeof governorateArabicNames,
-            ),
+        locations.find((l) =>
+          isGovernorateNamedLocation(
+            l.name,
+            g as keyof typeof governorateArabicNames,
+          ),
         )?.id ?? locations[0].id;
     }
 
@@ -916,7 +915,7 @@ export class OrdersService {
     }
 
     if (
-      data.orderData.paidAmount &&
+      typeof data.orderData.paidAmount === "number" &&
       !data.loggedInUser.permissions?.includes("CHANGE_CLOSED_ORDER_PAID") &&
       data.orderData.paidAmount !== oldOrderData.paidAmount &&
       (oldOrderData.hasDeliveredClientReport ||
@@ -929,7 +928,7 @@ export class OrdersService {
         ) ||
         oldOrderData.hasMainReceivedReport)
     ) {
-      data.orderData.paidAmount = oldOrderData.paidAmount;
+      throw new AppError("ليس مصرح لك تغيير المبلغ المدفوع", 400);
     }
 
     const saveOrder = () =>
