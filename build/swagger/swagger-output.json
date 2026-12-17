@@ -4895,6 +4895,87 @@
                 }
             }
         },
+        "/api/v1/reports/{reportID}/returned-orders": {
+            "get": {
+                "tags": [
+                    "Reports Routes"
+                ],
+                "description": "The client\\'s returned report: its returned orders with received=true once WITH_CLIENT.",
+                "parameters": [
+                    {
+                        "name": "reportID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/{reportID}/returned-orders/confirm": {
+            "post": {
+                "tags": [
+                    "Reports Routes"
+                ],
+                "description": "Receive orders of a returned report: body {receipts: [receipt numbers or ids]} or {all: true}. They become WITH_CLIENT; when none is left the report is confirmed.",
+                "parameters": [
+                    {
+                        "name": "reportID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "receipts": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "all": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/reports/{reportID}/deactivate": {
             "patch": {
                 "tags": [

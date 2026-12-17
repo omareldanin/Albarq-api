@@ -9,6 +9,7 @@ const isLoggedIn_1 = require("../../middlewares/isLoggedIn");
 const isApiClient_1 = require("../../middlewares/isApiClient");
 const clientApiReports_1 = require("./clientApiReports");
 const reports_controller_1 = require("./reports.controller");
+const clientReturnedOrders_1 = require("./clientReturnedOrders");
 const router = (0, express_1.Router)();
 const reportController = new reports_controller_1.ReportController();
 const clientApiReports = new clientApiReports_1.ClientApiReportsController();
@@ -77,6 +78,9 @@ router.route("/reports/pdf").post(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.is
     ...Object.values(client_1.ClientRole),
 ]), reportController.getReportsReportPDF);
 router.route("/reports/:reportID/deliver").patch(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.RECEIVING_AGENT]), reportController.deliverReport);
+// Client receives a returned report's orders one by one or all at once
+router.get("/reports/:reportID/returned-orders", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.ClientRole.CLIENT, client_1.EmployeeRole.CLIENT_ASSISTANT]), clientReturnedOrders_1.getReturnedReportOrders);
+router.post("/reports/:reportID/returned-orders/confirm", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.ClientRole.CLIENT, client_1.EmployeeRole.CLIENT_ASSISTANT]), clientReturnedOrders_1.confirmReturnedReportOrders);
 router.route("/reports/:reportID").patch(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
     ...Object.values(client_1.AdminRole),
     ...Object.values(client_1.EmployeeRole),

@@ -8,6 +8,10 @@ import {isLoggedIn} from "../../middlewares/isLoggedIn";
 import {isApiClient} from "../../middlewares/isApiClient";
 import {ClientApiReportsController} from "./clientApiReports";
 import {ReportController} from "./reports.controller";
+import {
+  confirmReturnedReportOrders,
+  getReturnedReportOrders,
+} from "./clientReturnedOrders";
 
 const router = Router();
 const reportController = new ReportController();
@@ -280,6 +284,29 @@ router.route("/reports/:reportID/deliver").patch(
         #swagger.responses[401] = { description: 'Authentication required' }
         #swagger.responses[403] = { description: 'Requires an active receiving agent with valid company context' }
         #swagger.responses[404] = { description: 'Report missing, deleted, not a client report, or outside the company' }
+    */
+);
+
+// Client receives a returned report's orders one by one or all at once
+router.get(
+  "/reports/:reportID/returned-orders",
+  isLoggedIn,
+  isAutherized([ClientRole.CLIENT, EmployeeRole.CLIENT_ASSISTANT]),
+  getReturnedReportOrders,
+  /*
+        #swagger.tags = ['Reports Routes']
+        #swagger.description = 'The client\'s returned report: its returned orders with received=true once WITH_CLIENT.'
+    */
+);
+router.post(
+  "/reports/:reportID/returned-orders/confirm",
+  isLoggedIn,
+  isAutherized([ClientRole.CLIENT, EmployeeRole.CLIENT_ASSISTANT]),
+  confirmReturnedReportOrders,
+  /*
+        #swagger.tags = ['Reports Routes']
+        #swagger.description = 'Receive orders of a returned report: body {receipts: [receipt numbers or ids]} or {all: true}. They become WITH_CLIENT; when none is left the report is confirmed.'
+        #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', properties: {receipts: {type: 'array', items: {type: 'string'}}, all: {type: 'boolean'}}}}}}
     */
 );
 
