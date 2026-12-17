@@ -747,6 +747,19 @@ router.route("/orders/addOrderToRepository/:orderID").patch(
     */
 );
 
+// App «استلام طلبات من المخزن»: a delivery agent takes a scanned order for
+// delivery (permission TAKE_ORDERS_FROM_REPOSITORY, checked in the controller).
+router.route("/orders/take-from-repository/:orderID").patch(
+  isLoggedIn,
+  isAutherized([EmployeeRole.DELIVERY_AGENT]),
+  ordersController.takeOrderFromRepository,
+  /*
+        #swagger.tags = ['Orders Routes']
+        #swagger.description = 'Delivery agent takes the order (id or receipt number) for delivery: status WITH_DELIVERY_AGENT, secondaryStatus WITH_AGENT, assigned to himself, like /orders/addOrderToRepository. Answers {multi: true, data: orders} when several orders share the receipt number (send the chosen id).'
+        #swagger.responses[403] = {description: 'No TAKE_ORDERS_FROM_REPOSITORY permission, or the order is with another agent'}
+    */
+);
+
 router
   .route("/orders/repository-confirm-order-by-receipt-number/:orderID")
   .patch(

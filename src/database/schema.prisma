@@ -1480,6 +1480,9 @@ enum Permission {
   UPADE_DELIVERED_TO_PARTIAL
   /// Albarq (company 16) only: may open the receipts bulk-create page.
   CREATE_RECEIPTS
+  /// Delivery agents (app «استلام طلبات من المخزن»): assign scanned orders to
+  /// themselves, like the dashboard's «توزيع الطلبات».
+  TAKE_ORDERS_FROM_REPOSITORY
 }
 
 enum Governorate {

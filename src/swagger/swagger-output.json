@@ -2860,6 +2860,36 @@
         }
       }
     },
+    "/api/v1/orders/take-from-repository/{orderID}": {
+      "patch": {
+        "tags": [
+          "Orders Routes"
+        ],
+        "description": "Delivery agent takes the order (id or receipt number) for delivery: status WITH_DELIVERY_AGENT, secondaryStatus WITH_AGENT, assigned to himself, like /orders/addOrderToRepository. Answers {multi: true, data: orders} when several orders share the receipt number (send the chosen id).",
+        "parameters": [
+          {
+            "name": "orderID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "No TAKE_ORDERS_FROM_REPOSITORY permission, or the order is with another agent"
+          }
+        }
+      }
+    },
     "/api/v1/orders/repository-confirm-order-by-receipt-number/{orderID}": {
       "patch": {
         "tags": [
@@ -10374,7 +10404,8 @@
                 "CREATE_EMPLOYEE_REPORT",
                 "DELETE_EMPLOYEE_REPORT",
                 "UPADE_DELIVERED_TO_PARTIAL",
-                "CREATE_RECEIPTS"
+                "CREATE_RECEIPTS",
+                "TAKE_ORDERS_FROM_REPOSITORY"
               ]
             }
           },
@@ -10806,7 +10837,8 @@
                 "CREATE_EMPLOYEE_REPORT",
                 "DELETE_EMPLOYEE_REPORT",
                 "UPADE_DELIVERED_TO_PARTIAL",
-                "CREATE_RECEIPTS"
+                "CREATE_RECEIPTS",
+                "TAKE_ORDERS_FROM_REPOSITORY"
               ]
             }
           },

@@ -335,6 +335,9 @@ router.route("/orders/addOrderToRepository/:orderID").patch(isLoggedIn_1.isLogge
     ...Object.values(client_1.EmployeeRole),
     ...Object.values(client_1.ClientRole),
 ]), ordersController.addOrderToRepository);
+// App «استلام طلبات من المخزن»: a delivery agent takes a scanned order for
+// delivery (permission TAKE_ORDERS_FROM_REPOSITORY, checked in the controller).
+router.route("/orders/take-from-repository/:orderID").patch(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.DELIVERY_AGENT]), ordersController.takeOrderFromRepository);
 router
     .route("/orders/repository-confirm-order-by-receipt-number/:orderID")
     .patch(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([

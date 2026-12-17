@@ -2401,11 +2401,19 @@ export class OrdersService {
             status.status !== "IN_MAIN_REPOSITORY" &&
             status.status !== "READY_TO_SEND",
         );
+      // From the database: the app shows «استلام طلبات من المخزن» as soon as
+      // the permission is granted, without signing in again
+      const agent = await prisma.employee.findUnique({
+        where: {id: data.loggedInUser.id},
+        select: {permissions: true},
+      });
       return {
         ...statistics,
         ordersStatisticsByStatus: ordersStatisticsByStatus,
         allOrdersStatisticsWithoutClientReport:
           statistics.allOrdersStatisticsWithoutDeliveryReport,
+        canTakeFromRepository:
+          agent?.permissions.includes("TAKE_ORDERS_FROM_REPOSITORY") ?? false,
       };
     }
 
@@ -2948,11 +2956,19 @@ export class OrdersService {
             status.status !== "IN_MAIN_REPOSITORY" &&
             status.status !== "READY_TO_SEND",
         );
+      // From the database: the app shows «استلام طلبات من المخزن» as soon as
+      // the permission is granted, without signing in again
+      const agent = await prisma.employee.findUnique({
+        where: {id: data.loggedInUser.id},
+        select: {permissions: true},
+      });
       return {
         ...statistics,
         ordersStatisticsByStatus: ordersStatisticsByStatus,
         allOrdersStatisticsWithoutClientReport:
           statistics.allOrdersStatisticsWithoutDeliveryReport,
+        canTakeFromRepository:
+          agent?.permissions.includes("TAKE_ORDERS_FROM_REPOSITORY") ?? false,
       };
     }
 

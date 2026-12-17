@@ -1875,10 +1875,17 @@ class OrdersService {
                 status.status !== "IN_GOV_REPOSITORY" &&
                 status.status !== "IN_MAIN_REPOSITORY" &&
                 status.status !== "READY_TO_SEND");
+            // From the database: the app shows «استلام طلبات من المخزن» as soon as
+            // the permission is granted, without signing in again
+            const agent = await db_1.prisma.employee.findUnique({
+                where: { id: data.loggedInUser.id },
+                select: { permissions: true },
+            });
             return {
                 ...statistics,
                 ordersStatisticsByStatus: ordersStatisticsByStatus,
                 allOrdersStatisticsWithoutClientReport: statistics.allOrdersStatisticsWithoutDeliveryReport,
+                canTakeFromRepository: agent?.permissions.includes("TAKE_ORDERS_FROM_REPOSITORY") ?? false,
             };
         }
         if (data.loggedInUser.role === "BRANCH_MANAGER") {
@@ -2304,10 +2311,17 @@ class OrdersService {
                 status.status !== "IN_GOV_REPOSITORY" &&
                 status.status !== "IN_MAIN_REPOSITORY" &&
                 status.status !== "READY_TO_SEND");
+            // From the database: the app shows «استلام طلبات من المخزن» as soon as
+            // the permission is granted, without signing in again
+            const agent = await db_1.prisma.employee.findUnique({
+                where: { id: data.loggedInUser.id },
+                select: { permissions: true },
+            });
             return {
                 ...statistics,
                 ordersStatisticsByStatus: ordersStatisticsByStatus,
                 allOrdersStatisticsWithoutClientReport: statistics.allOrdersStatisticsWithoutDeliveryReport,
+                canTakeFromRepository: agent?.permissions.includes("TAKE_ORDERS_FROM_REPOSITORY") ?? false,
             };
         }
         if (data.loggedInUser.role === "BRANCH_MANAGER") {

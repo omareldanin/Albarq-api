@@ -987,6 +987,64 @@ class OrdersController {
             });
         }
     });
+    /**
+     * Delivery agent «استلام طلبات من المخزن» (app): takes a scanned order for
+     * delivery, the same way the dashboard's «توزيع الطلبات» assigns it to a
+     * chosen agent (his branch's warehouse, daily limit…), with himself as the
+     * agent. Needs TAKE_ORDERS_FROM_REPOSITORY, read from the database so a new
+     * grant works without signing in again.
+     */
+    takeOrderFromRepository = (0, catchAsync_1.catchAsync)(async (req, res, next) => {
+        const loggedInUser = res.locals.user;
+        const employee = await db_1.prisma.employee.findUnique({
+            where: { id: loggedInUser.id },
+            select: { role: true, deleted: true, permissions: true },
+        });
+        if (!employee ||
+            employee.deleted ||
+            employee.role !== "DELIVERY_AGENT" ||
+            !employee.permissions.includes("TAKE_ORDERS_FROM_REPOSITORY")) {
+            throw new AppError_1.AppError("ليس لديك صلاحية استلام الطلبات من المخزن", 403);
+        }
+        const ref = String(req.params.orderID ?? "").trim();
+        if (!ref)
+            throw new AppError_1.AppError("رقم الوصل غير صالح", 400);
+        // Unlike the dashboard (staff reassign on purpose), an agent can't take
+        // an order that is out with another delivery agent.
+        const matches = await db_1.prisma.order.findMany({
+            where: {
+                OR: [{ id: ref }, { receiptNumber: ref }],
+                deleted: false,
+                status: {
+                    notIn: ["RETURNED", "PARTIALLY_RETURNED", "REPLACED", "DELIVERED"],
+                },
+                AND: [
+                    {
+                        OR: [
+                            { companyId: loggedInUser.companyID },
+                            { forwardedFromId: loggedInUser.companyID },
+                        ],
+                    },
+                ],
+            },
+            select: { deliveryAgentId: true, secondaryStatus: true },
+            take: 2,
+        });
+        const [only] = matches;
+        if (matches.length === 1 &&
+            only.secondaryStatus === "WITH_AGENT" &&
+            only.deliveryAgentId &&
+            only.deliveryAgentId !== loggedInUser.id) {
+            throw new AppError_1.AppError("هذا الطلب مع مندوب آخر، لا يمكنك استلامه", 403);
+        }
+        req.body = {
+            status: "WITH_DELIVERY_AGENT",
+            secondaryStatus: "WITH_AGENT",
+            deliveryAgentID: loggedInUser.id,
+        };
+        // Same lookup, branch / warehouse handling and update as the dashboard
+        this.addOrderToRepository(req, res, next);
+    });
     addReturnedOrderToRepository = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const params = {
             orderReceiptNumber: req.params.orderID,
