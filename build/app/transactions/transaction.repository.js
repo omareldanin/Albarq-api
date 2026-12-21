@@ -68,6 +68,7 @@ const assertNotWalletEntry = async (transactionID) => {
             reportId: true,
             clientLoan: { select: { id: true } },
             branchLoan: { select: { id: true } },
+            companyLoan: { select: { id: true } },
         },
     });
     // Every wallet entry changes its balance (top-up/reset, reports transferred to it, loans and
@@ -924,7 +925,89 @@ class TransactionsRepository {
                     : n(r.paidAmount) - n(r.forwardedBranchNet),
             };
         });
-        return { results };
+        return {
+            results: await this.withBranchNet(results, filters.loggedInUser?.companyID, myBranchId, filters.type === "forMainBranch" ? "dueAt" : "dueTo"),
+        };
+    };
+    /**
+     * Each branch's net, after the other side and the main branch's payouts to it (سلف) / receipts
+     * from it (استلام) not deducted by a report yet:
+     *   «مبالغ مستحقه للأفرع» and its total (dueTo):
+     *     net = due to the branch − due at the branch − payouts + receipts;
+     *   «مبالغ مستحقه عند الافرع» (dueAt):
+     *     net = due at the branch − due to the branch − receipts + payouts.
+     * Branches are rolled up to their parent, like the totals. Only branches with an amount in the
+     * list are shown, even if the other side has one; orders with no branch («غير محدد») are left
+     * out.
+     */
+    withBranchNet = async (results, companyId, myBranchId, side) => {
+        const [otherRows, loans, branches] = await Promise.all([
+            this.getBranchTotalsByType({
+                companyId,
+                myBranchId: myBranchId ?? undefined,
+                type: side === "dueTo" ? "forMainBranch" : "forMyBranch",
+            }),
+            // Only the main branch's entries are deducted from branch reports.
+            db_1.prisma.branchLoan.groupBy({
+                by: ["branchId", "kind"],
+                where: {
+                    companyId,
+                    deductible: true,
+                    reportId: null,
+                    deleted: false,
+                    transaction: { deleted: false },
+                },
+                _sum: { amount: true },
+            }),
+            db_1.prisma.branch.findMany({
+                where: { companyId },
+                select: { id: true, parentBranchId: true },
+            }),
+        ]);
+        const byId = new Map(branches.map((branch) => [branch.id, branch]));
+        const family = (id) => byId.get(id)?.parentBranchId ?? id;
+        const n = (v) => Number(v ?? 0);
+        // Same amounts as the other list: due at = paid − receiving net, due to = paid − forwarded net.
+        const other = new Map();
+        for (const row of otherRows) {
+            if (row.branchId === null)
+                continue;
+            other.set(row.branchId, (other.get(row.branchId) ?? 0) +
+                n(row.paidAmount) -
+                (side === "dueTo"
+                    ? n(row.receivingBranchNet)
+                    : n(row.forwardedBranchNet)));
+        }
+        const paid = new Map();
+        const received = new Map();
+        for (const row of loans) {
+            const target = row.kind === "TO_BRANCH" ? paid : received;
+            const id = family(row.branchId);
+            target.set(id, (target.get(id) ?? 0) + (row._sum.amount ?? 0));
+        }
+        return results
+            .filter((row) => row.branchId !== null && row.total !== 0)
+            .map((row) => {
+            const id = row.branchId;
+            const otherSide = other.get(id) ?? 0;
+            const rowLoans = paid.get(id) ?? 0;
+            const rowReceived = received.get(id) ?? 0;
+            return side === "dueTo"
+                ? {
+                    ...row,
+                    dueAtBranch: otherSide,
+                    loans: rowLoans,
+                    received: rowReceived,
+                    net: row.total - otherSide - rowLoans + rowReceived,
+                }
+                : {
+                    ...row,
+                    dueToBranch: otherSide,
+                    loans: rowLoans,
+                    received: rowReceived,
+                    net: row.total - otherSide - rowReceived + rowLoans,
+                };
+        });
     };
     /**
      * Branch the treasury statistics are for, and whether the main-branch view applies.
@@ -975,11 +1058,12 @@ class TransactionsRepository {
                 _sum: { paidAmount: true, deliveryCost: true },
                 _count: { id: true },
             });
-            return this.breakdownRows(groups.map((group) => ({
+            const breakdown = await this.breakdownRows(groups.map((group) => ({
                 id: group.clientId,
                 count: group._count.id,
                 total: (group._sum.paidAmount ?? 0) - (group._sum.deliveryCost ?? 0),
             })));
+            return this.withOpenClientLoans(breakdown, filters.loggedInUser?.companyID || undefined);
         }
         let createdAt;
         if (filters.start_date || filters.end_date) {
@@ -1011,6 +1095,28 @@ class TransactionsRepository {
             total: group._sum.paidAmount ?? 0,
         })));
     }
+    /**
+     * Each client's open loans (سلف, deducted from its next delivered report) and amounts received
+     * from it (added to that report), not counted by a report yet, and what it is due after them.
+     * Only clients in the list; their loans are not part of the order amounts above.
+     */
+    async withOpenClientLoans(breakdown, companyId) {
+        const { of } = await this.openClientLoansOf(breakdown.rows.map((row) => row.id), companyId);
+        const rows = breakdown.rows.map((row) => {
+            const loans = of(row.id, "LOAN");
+            const credits = of(row.id, "CREDIT");
+            return { ...row, loans, credits, net: row.total - loans + credits };
+        });
+        const loans = rows.reduce((sum, row) => sum + row.loans, 0);
+        const credits = rows.reduce((sum, row) => sum + row.credits, 0);
+        return {
+            ...breakdown,
+            rows,
+            loans,
+            credits,
+            net: breakdown.total - loans + credits,
+        };
+    }
     /** Adds names and phones, biggest amount first, plus the grand totals. */
     async breakdownRows(groups) {
         const ids = groups
@@ -1036,6 +1142,265 @@ class TransactionsRepository {
             count: rows.reduce((sum, row) => sum + row.count, 0),
         };
     }
+    /**
+     * Main-branch view of «مبالغ مستحقه عند الافرع», «مبالغ مستحقه للأفرع» and «اجمالي المبالغ
+     * المستحقه للأفرع»: the three totals in one pass over the orders. Each FILTER is exactly the
+     * WHERE of the query it replaces (same joins), so the amounts are unchanged.
+     */
+    mainBranchTotals = async (args) => {
+        const { companyId, myBranchId, dateSql } = args;
+        const rows = await db_1.prisma.$queryRaw `
+      WITH scoped AS (
+        SELECT
+          o."id",
+          o."paidAmount",
+          o."receivingBranchNet",
+          o."forwardedBranchNet",
+          -- مبالغ مستحقه للفرع الرئيسي / مبالغ مستحقه عند الافرع
+          (
+            o."hasMainReceivedReport" = false
+            AND o."branchId" IS NOT NULL
+            -- Client is outside the order's family, or has no branch.
+            AND COALESCE(cb."parentBranchId", c."branchId")
+                  IS DISTINCT FROM COALESCE(ob."parentBranchId", o."branchId")
+          ) AS "forMain",
+          -- اجمالي المبالغ المستحقه للأفرع
+          (
+            o."hasMainForwardedReport" = false
+            AND c."companyId" = ${companyId}
+            -- Exclude clients in the main branch and its children.
+            AND COALESCE(cb."parentBranchId", c."branchId")
+                  IS DISTINCT FROM ${myBranchId}
+            -- Exclude deliveries within the same branch family.
+            AND COALESCE(ob."parentBranchId", o."branchId")
+                  IS DISTINCT FROM COALESCE(cb."parentBranchId", c."branchId")
+          ) AS "forAll",
+          o."hasDeliveredClientReport"
+        FROM "Order" o
+        JOIN "Client" c ON c."id" = o."clientId"
+        LEFT JOIN "Branch" cb ON cb."id" = c."branchId"
+        LEFT JOIN "Branch" ob ON ob."id" = o."branchId"
+        WHERE o."companyId" = ${companyId}
+          AND o."deleted" = false
+          AND o."confirmed" = true
+          AND o."status" IN (
+            'DELIVERED',
+            'PARTIALLY_RETURNED',
+            'REPLACED'
+          )
+          ${dateSql}
+      )
+      SELECT
+        SUM("paidAmount")         FILTER (WHERE "forMain") AS "mainPaidAmount",
+        SUM("receivingBranchNet") FILTER (WHERE "forMain") AS "mainReceivingBranchNet",
+        SUM("forwardedBranchNet") FILTER (WHERE "forMain") AS "mainForwardedBranchNet",
+        COUNT("id")               FILTER (WHERE "forMain") AS "mainCount",
+
+        -- مبالغ مستحقه عند الفرع الرئيسي / مبالغ مستحقه للأفرع
+        SUM("paidAmount")         FILTER (WHERE "forAll" AND "hasDeliveredClientReport" = true) AS "myPaidAmount",
+        SUM("receivingBranchNet") FILTER (WHERE "forAll" AND "hasDeliveredClientReport" = true) AS "myReceivingBranchNet",
+        SUM("forwardedBranchNet") FILTER (WHERE "forAll" AND "hasDeliveredClientReport" = true) AS "myForwardedBranchNet",
+        COUNT("id")               FILTER (WHERE "forAll" AND "hasDeliveredClientReport" = true) AS "myCount",
+
+        SUM("paidAmount")         FILTER (WHERE "forAll") AS "allPaidAmount",
+        SUM("receivingBranchNet") FILTER (WHERE "forAll") AS "allReceivingBranchNet",
+        SUM("forwardedBranchNet") FILTER (WHERE "forAll") AS "allForwardedBranchNet",
+        COUNT("id")               FILTER (WHERE "forAll") AS "allCount"
+      FROM scoped
+      WHERE "forMain" OR "forAll"
+    `;
+        const row = rows[0];
+        const total = (paidAmount, receivingBranchNet, forwardedBranchNet, count) => ({
+            _sum: {
+                paidAmount: paidAmount ? Number(paidAmount) : null,
+                receivingBranchNet: receivingBranchNet
+                    ? Number(receivingBranchNet)
+                    : null,
+                forwardedBranchNet: forwardedBranchNet
+                    ? Number(forwardedBranchNet)
+                    : null,
+            },
+            _count: { id: Number(count) },
+        });
+        return [
+            total(row.mainPaidAmount, row.mainReceivingBranchNet, row.mainForwardedBranchNet, row.mainCount),
+            total(row.myPaidAmount, row.myReceivingBranchNet, row.myForwardedBranchNet, row.myCount),
+            total(row.allPaidAmount, row.allReceivingBranchNet, row.allForwardedBranchNet, row.allCount),
+        ];
+    };
+    /** Branch view of the same three totals (unchanged queries, run together). */
+    branchScopeTotals = async (args) => {
+        const filters = { companyId: args.companyId };
+        const { myBranchId, branchScope, createdAtFilter } = args;
+        return Promise.all([
+            // مبالغ مستحقه للفرع الرئيسي
+            db_1.prisma.order.aggregate({
+                _sum: {
+                    paidAmount: true,
+                    receivingBranchNet: true,
+                    forwardedBranchNet: true,
+                },
+                _count: { id: true },
+                where: {
+                    companyId: filters.companyId,
+                    deleted: false,
+                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
+                    OR: [
+                        {
+                            AND: [
+                                {
+                                    client: {
+                                        branchId: { notIn: branchScope },
+                                    },
+                                },
+                                {
+                                    branchId: { in: branchScope },
+                                },
+                            ],
+                        },
+                        {
+                            AND: [
+                                {
+                                    branch: {
+                                        id: myBranchId,
+                                        governorate: "BAGHDAD",
+                                        parentBranchId: { equals: null },
+                                    },
+                                },
+                                {
+                                    client: {
+                                        branchId: myBranchId,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                    hasMainReceivedReport: false,
+                },
+            }),
+            // مبالغ مستحقه عند الفرع الرئيسي
+            db_1.prisma.order.aggregate({
+                _sum: {
+                    paidAmount: true,
+                    forwardedBranchNet: true,
+                    receivingBranchNet: true,
+                },
+                _count: { id: true },
+                where: {
+                    companyId: filters.companyId,
+                    deleted: false,
+                    confirmed: true,
+                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
+                    hasMainForwardedReport: false,
+                    hasDeliveredClientReport: true,
+                    OR: [
+                        {
+                            AND: [
+                                { branchId: { notIn: branchScope } },
+                                {
+                                    client: {
+                                        branchId: { in: branchScope },
+                                    },
+                                },
+                            ],
+                        },
+                        {
+                            AND: [
+                                {
+                                    branch: {
+                                        id: myBranchId,
+                                        governorate: "BAGHDAD",
+                                        parentBranchId: { equals: null },
+                                    },
+                                },
+                                {
+                                    client: {
+                                        branchId: myBranchId,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                    ...(createdAtFilter && { createdAt: createdAtFilter }),
+                },
+            }),
+            // اجمالي المبالغ المستحقه عند الفرع الرئيسي
+            db_1.prisma.order.aggregate({
+                _sum: {
+                    paidAmount: true,
+                    forwardedBranchNet: true,
+                    receivingBranchNet: true,
+                },
+                _count: { id: true },
+                where: {
+                    companyId: filters.companyId,
+                    deleted: false,
+                    confirmed: true,
+                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
+                    hasMainForwardedReport: false,
+                    OR: [
+                        {
+                            AND: [
+                                { branchId: { notIn: branchScope } },
+                                {
+                                    client: {
+                                        branchId: { in: branchScope },
+                                    },
+                                },
+                            ],
+                        },
+                        {
+                            AND: [
+                                {
+                                    branch: {
+                                        id: myBranchId,
+                                        governorate: "BAGHDAD",
+                                        parentBranchId: { equals: null },
+                                    },
+                                },
+                                {
+                                    client: {
+                                        branchId: myBranchId,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                    ...(createdAtFilter && { createdAt: createdAtFilter }),
+                },
+            }),
+        ]);
+    };
+    /** Open loans (LOAN) and amounts received (CREDIT) of these clients, not counted by a report yet. */
+    openClientLoansOf = async (clientIds, companyId) => {
+        const ids = clientIds.filter((id) => id !== null);
+        const open = ids.length
+            ? await db_1.prisma.clientLoan.groupBy({
+                by: ["clientId", "kind"],
+                where: {
+                    deleted: false,
+                    transaction: { deleted: false },
+                    reportId: null,
+                    clientId: { in: ids },
+                    ...(companyId && { companyId }),
+                },
+                _sum: { amount: true },
+            })
+            : [];
+        const of = (clientId, kind) => clientId === null
+            ? 0
+            : (open.find((row) => row.clientId === clientId && row.kind === kind)
+                ?._sum.amount ?? 0);
+        return {
+            of,
+            loans: open
+                .filter((row) => row.kind === "LOAN")
+                .reduce((sum, row) => sum + (row._sum.amount ?? 0), 0),
+            credits: open
+                .filter((row) => row.kind === "CREDIT")
+                .reduce((sum, row) => sum + (row._sum.amount ?? 0), 0),
+        };
+    };
     async getStatistics(filters) {
         let childBranchs = [];
         const { myBranchId, applyBranchScope } = await this.statisticsScope(filters);
@@ -1066,7 +1431,13 @@ class TransactionsRepository {
                 ...(filters.end_date && { lte: endDate }),
             }
             : undefined;
-        const [totalDepoist, totalWithdraw, receivedFromAgents, notReceived, forClients, paidToClients, insideBranchNet, receivedBranchNet, forwardedBranchNet,] = await Promise.all([
+        const branchTotalsDateSql = createdAtFilter
+            ? client_1.Prisma.sql `
+      AND o."createdAt" >= ${createdAtFilter.gt}
+      AND o."createdAt" < ${createdAtFilter.lte}
+    `
+            : client_1.Prisma.empty;
+        const [totalDepoist, totalWithdraw, receivedFromAgents, notReceived, forClientsGroups, paidToClients, insideBranchNet, receivedBranchNet, forwardedBranchNet, [forMainBranch, forMyBranch, allForMyBranch],] = await Promise.all([
             db_1.prisma.transaction.aggregate({
                 _sum: { paidAmount: true },
                 where: {
@@ -1159,7 +1530,10 @@ class TransactionsRepository {
                     createdAt: createdAtFilter,
                 }),
             }),
-            db_1.prisma.order.aggregate({
+            // Per client (same orders and sums as one aggregate), so the box can show the amount
+            // after the clients' open loans without a second request.
+            db_1.prisma.order.groupBy({
+                by: ["clientId"],
                 _sum: { paidAmount: true, deliveryCost: true },
                 _count: { id: true },
                 where: forClientsOrdersWhere({
@@ -1352,305 +1726,29 @@ class TransactionsRepository {
                         }),
                 },
             }),
+            applyBranchScope
+                ? this.mainBranchTotals({
+                    companyId: filters.companyId,
+                    myBranchId,
+                    dateSql: branchTotalsDateSql,
+                })
+                : this.branchScopeTotals({
+                    companyId: filters.companyId,
+                    myBranchId,
+                    branchScope,
+                    createdAtFilter,
+                }),
         ]);
-        const branchTotalsDateSql = createdAtFilter
-            ? client_1.Prisma.sql `
-      AND o."createdAt" >= ${createdAtFilter.gt}
-      AND o."createdAt" < ${createdAtFilter.lte}
-    `
-            : client_1.Prisma.empty;
-        //مبالغ مستحقه للفرع الرئيسي / مبالغ مستحقه عند الافرع
-        const forMainBranchRows = applyBranchScope
-            ? await db_1.prisma.$queryRaw `
-      SELECT
-        SUM(o."paidAmount")         AS "paidAmount",
-        SUM(o."receivingBranchNet") AS "receivingBranchNet",
-        SUM(o."forwardedBranchNet") AS "forwardedBranchNet",
-        COUNT(o."id")               AS "count"
-
-      FROM "Order" o
-      JOIN "Client" c ON c."id" = o."clientId"
-      LEFT JOIN "Branch" ob ON ob."id" = o."branchId"
-      LEFT JOIN "Branch" cb ON cb."id" = c."branchId"
-
-      WHERE o."companyId" = ${filters.companyId}
-        AND o."deleted" = false
-        AND o."confirmed" = true
-        AND o."status" IN (
-          'DELIVERED',
-          'PARTIALLY_RETURNED',
-          'REPLACED'
-        )
-        AND o."hasMainReceivedReport" = false
-        AND o."branchId" IS NOT NULL
-
-        -- Client is outside the order's family, or has no branch.
-        AND COALESCE(cb."parentBranchId", c."branchId")
-              IS DISTINCT FROM COALESCE(
-                ob."parentBranchId",
-                o."branchId"
-              )
-
-        ${branchTotalsDateSql}
-    `
-            : null;
-        const forMainBranch = applyBranchScope
-            ? {
-                _sum: {
-                    paidAmount: forMainBranchRows[0].paidAmount
-                        ? Number(forMainBranchRows[0].paidAmount)
-                        : null,
-                    receivingBranchNet: forMainBranchRows[0].receivingBranchNet
-                        ? Number(forMainBranchRows[0].receivingBranchNet)
-                        : null,
-                    forwardedBranchNet: forMainBranchRows[0].forwardedBranchNet
-                        ? Number(forMainBranchRows[0].forwardedBranchNet)
-                        : null,
-                },
-                _count: { id: Number(forMainBranchRows[0].count) },
-            }
-            : await db_1.prisma.order.aggregate({
-                _sum: {
-                    paidAmount: true,
-                    receivingBranchNet: true,
-                    forwardedBranchNet: true,
-                },
-                _count: { id: true },
-                where: {
-                    companyId: filters.companyId,
-                    deleted: false,
-                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
-                    OR: [
-                        {
-                            AND: [
-                                {
-                                    client: {
-                                        branchId: { notIn: branchScope },
-                                    },
-                                },
-                                {
-                                    branchId: { in: branchScope },
-                                },
-                            ],
-                        },
-                        {
-                            AND: [
-                                {
-                                    branch: {
-                                        id: myBranchId,
-                                        governorate: "BAGHDAD",
-                                        parentBranchId: { equals: null },
-                                    },
-                                },
-                                {
-                                    client: {
-                                        branchId: myBranchId,
-                                    },
-                                },
-                            ],
-                        },
-                    ],
-                    hasMainReceivedReport: false,
-                },
-            });
-        //مبالغ مستحقه عند الفرع الرئيسي / مبالغ مستحقه للأفرع
-        const forMyBranchRows = applyBranchScope
-            ? await db_1.prisma.$queryRaw `
-      SELECT
-        SUM(o."paidAmount")         AS "paidAmount",
-        SUM(o."receivingBranchNet") AS "receivingBranchNet",
-        SUM(o."forwardedBranchNet") AS "forwardedBranchNet",
-        COUNT(o."id")               AS "count"
-
-      FROM "Order" o
-      JOIN "Client" c ON c."id" = o."clientId"
-      LEFT JOIN "Branch" cb ON cb."id" = c."branchId"
-      LEFT JOIN "Branch" ob ON ob."id" = o."branchId"
-
-      WHERE o."companyId" = ${filters.companyId}
-        AND o."deleted" = false
-        AND o."confirmed" = true
-        AND o."status" IN (
-          'DELIVERED',
-          'PARTIALLY_RETURNED',
-          'REPLACED'
-        )
-        AND o."hasMainForwardedReport" = false
-        AND o."hasDeliveredClientReport" = true
-        AND c."companyId" = ${filters.companyId}
-
-        -- Exclude clients in the main branch and its children.
-        AND COALESCE(cb."parentBranchId", c."branchId")
-              IS DISTINCT FROM ${myBranchId}
-
-        -- Exclude deliveries within the same branch family.
-        AND COALESCE(ob."parentBranchId", o."branchId")
-              IS DISTINCT FROM COALESCE(
-                cb."parentBranchId",
-                c."branchId"
-              )
-
-        ${branchTotalsDateSql}
-    `
-            : null;
-        const forMyBranch = applyBranchScope
-            ? {
-                _sum: {
-                    paidAmount: forMyBranchRows[0].paidAmount
-                        ? Number(forMyBranchRows[0].paidAmount)
-                        : null,
-                    receivingBranchNet: forMyBranchRows[0].receivingBranchNet
-                        ? Number(forMyBranchRows[0].receivingBranchNet)
-                        : null,
-                    forwardedBranchNet: forMyBranchRows[0].forwardedBranchNet
-                        ? Number(forMyBranchRows[0].forwardedBranchNet)
-                        : null,
-                },
-                _count: { id: Number(forMyBranchRows[0].count) },
-            }
-            : await db_1.prisma.order.aggregate({
-                _sum: {
-                    paidAmount: true,
-                    forwardedBranchNet: true,
-                    receivingBranchNet: true,
-                },
-                _count: { id: true },
-                where: {
-                    companyId: filters.companyId,
-                    deleted: false,
-                    confirmed: true,
-                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
-                    hasMainForwardedReport: false,
-                    hasDeliveredClientReport: true,
-                    OR: [
-                        {
-                            AND: [
-                                { branchId: { notIn: branchScope } },
-                                {
-                                    client: {
-                                        branchId: { in: branchScope },
-                                    },
-                                },
-                            ],
-                        },
-                        {
-                            AND: [
-                                {
-                                    branch: {
-                                        id: myBranchId,
-                                        governorate: "BAGHDAD",
-                                        parentBranchId: { equals: null },
-                                    },
-                                },
-                                {
-                                    client: {
-                                        branchId: myBranchId,
-                                    },
-                                },
-                            ],
-                        },
-                    ],
-                    ...(createdAtFilter && { createdAt: createdAtFilter }),
-                },
-            });
-        // اجمالي المبالغ المستحقه للأفرع
-        const allForMyBranchRows = applyBranchScope
-            ? await db_1.prisma.$queryRaw `
-      SELECT
-        SUM(o."paidAmount")         AS "paidAmount",
-        SUM(o."receivingBranchNet") AS "receivingBranchNet",
-        SUM(o."forwardedBranchNet") AS "forwardedBranchNet",
-        COUNT(o."id")               AS "count"
-
-      FROM "Order" o
-      JOIN "Client" c ON c."id" = o."clientId"
-      LEFT JOIN "Branch" cb ON cb."id" = c."branchId"
-      LEFT JOIN "Branch" ob ON ob."id" = o."branchId"
-
-      WHERE o."companyId" = ${filters.companyId}
-        AND o."deleted" = false
-        AND o."confirmed" = true
-        AND o."status" IN (
-          'DELIVERED',
-          'PARTIALLY_RETURNED',
-          'REPLACED'
-        )
-        AND o."hasMainForwardedReport" = false
-        AND c."companyId" = ${filters.companyId}
-
-        -- Exclude clients in the main branch and its children.
-        AND COALESCE(cb."parentBranchId", c."branchId")
-              IS DISTINCT FROM ${myBranchId}
-
-        -- Exclude deliveries within the same branch family.
-        AND COALESCE(ob."parentBranchId", o."branchId")
-              IS DISTINCT FROM COALESCE(
-                cb."parentBranchId",
-                c."branchId"
-              )
-
-        ${branchTotalsDateSql}
-    `
-            : null;
-        const allForMyBranch = applyBranchScope
-            ? {
-                _sum: {
-                    paidAmount: allForMyBranchRows[0].paidAmount
-                        ? Number(allForMyBranchRows[0].paidAmount)
-                        : null,
-                    receivingBranchNet: allForMyBranchRows[0].receivingBranchNet
-                        ? Number(allForMyBranchRows[0].receivingBranchNet)
-                        : null,
-                    forwardedBranchNet: allForMyBranchRows[0].forwardedBranchNet
-                        ? Number(allForMyBranchRows[0].forwardedBranchNet)
-                        : null,
-                },
-                _count: { id: Number(allForMyBranchRows[0].count) },
-            }
-            : await db_1.prisma.order.aggregate({
-                _sum: {
-                    paidAmount: true,
-                    forwardedBranchNet: true,
-                    receivingBranchNet: true,
-                },
-                _count: { id: true },
-                where: {
-                    companyId: filters.companyId,
-                    deleted: false,
-                    confirmed: true,
-                    status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
-                    hasMainForwardedReport: false,
-                    OR: [
-                        {
-                            AND: [
-                                { branchId: { notIn: branchScope } },
-                                {
-                                    client: {
-                                        branchId: { in: branchScope },
-                                    },
-                                },
-                            ],
-                        },
-                        {
-                            AND: [
-                                {
-                                    branch: {
-                                        id: myBranchId,
-                                        governorate: "BAGHDAD",
-                                        parentBranchId: { equals: null },
-                                    },
-                                },
-                                {
-                                    client: {
-                                        branchId: myBranchId,
-                                    },
-                                },
-                            ],
-                        },
-                    ],
-                    ...(createdAtFilter && { createdAt: createdAtFilter }),
-                },
-            });
+        const forClients = {
+            _sum: {
+                paidAmount: forClientsGroups.reduce((sum, group) => sum + (group._sum.paidAmount ?? 0), 0),
+                deliveryCost: forClientsGroups.reduce((sum, group) => sum + (group._sum.deliveryCost ?? 0), 0),
+            },
+            _count: {
+                id: forClientsGroups.reduce((sum, group) => sum + group._count.id, 0),
+            },
+        };
+        const clientLoans = await this.openClientLoansOf(forClientsGroups.map((group) => group.clientId), filters.loggedInUser?.companyID || undefined);
         return {
             totalDepoist: totalDepoist._sum.paidAmount,
             totalWithdraw: totalWithdraw._sum.paidAmount,
@@ -1688,6 +1786,10 @@ class TransactionsRepository {
                 total: (forClients._sum.paidAmount ?? 0) -
                     (forClients._sum.deliveryCost ?? 0),
                 count: forClients._count.id,
+                // Open loans of these clients (deducted from their next delivered report) and amounts
+                // received from them (added to it), as in the per-client list.
+                loans: clientLoans.loans,
+                credits: clientLoans.credits,
             },
             paidToClients: {
                 total: paidToClients._sum.clientNet,
@@ -2180,11 +2282,16 @@ class TransactionsRepository {
             (await db_1.prisma.branchLoan.findUnique({
                 where: { transactionId: transactionID },
                 select: { amount: true },
+            })) ??
+            // And for a loan to / receipt from a partner company made through the treasury.
+            (await db_1.prisma.companyLoan.findUnique({
+                where: { transactionId: transactionID },
+                select: { amount: true },
             }));
         if (loan &&
             ((data.paidAmount !== undefined && data.paidAmount !== loan.amount) ||
                 data.type !== undefined)) {
-            throw new AppError_1.AppError("هذه العملية سلفة عميل أو صرف/استلام مع فرع ولا يمكن تعديل مبلغها أو نوعها، احذفها وأضف عملية جديدة", 400);
+            throw new AppError_1.AppError("هذه العملية سلفة عميل أو صرف/استلام مع فرع أو شركة ولا يمكن تعديل مبلغها أو نوعها، احذفها وأضف عملية جديدة", 400);
         }
         return db_1.prisma.transaction.update({
             where: { id: transactionID },
@@ -2222,6 +2329,31 @@ class TransactionsRepository {
         });
         if (branchEntry?.reportId) {
             throw new AppError_1.AppError(`لا يمكن حذف مبلغ خُصم من كشف الفرع رقم ${branchEntry.reportId}، احذف الكشف أولاً`, 400);
+        }
+        // Same for a loan to / receipt from a partner company made through the treasury.
+        const companyEntry = await db_1.prisma.companyLoan.findUnique({
+            where: { transactionId: transactionID },
+            select: { id: true, reportId: true, deleted: true },
+        });
+        if (companyEntry?.reportId) {
+            throw new AppError_1.AppError(`لا يمكن حذف مبلغ حُسب في كشف الشركة رقم ${companyEntry.reportId}، احذف الكشف أولاً`, 400);
+        }
+        if (companyEntry && !companyEntry.deleted) {
+            return db_1.prisma.$transaction(async (tx) => {
+                await tx.companyLoan.update({
+                    where: { id: companyEntry.id },
+                    data: {
+                        deleted: true,
+                        deletedAt: new Date(),
+                        deletedById: deletedByID ?? null,
+                    },
+                });
+                return tx.transaction.update({
+                    where: { id: transactionID },
+                    data: { deleted: true },
+                    select: { id: true },
+                });
+            });
         }
         if (branchEntry && !branchEntry.deleted) {
             return db_1.prisma.$transaction(async (tx) => {

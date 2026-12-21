@@ -10,6 +10,11 @@ import {
   settleBranchDeductions,
 } from "../employeeWallets/walletBranchLoans";
 import {
+  assertCompanyLoansCovered,
+  getOpenCompanyLoans,
+  settleCompanyLoans,
+} from "../employeeWallets/walletCompanyLoans";
+import {
   AdminRole,
   ClientRole,
   EmployeeRole,
@@ -416,6 +421,18 @@ export class ReportsService {
       reportMetaData.branchNet,
     );
 
+    // A delivered company report deducts our open payouts (سلف) to the partner company and adds
+    // the amounts received from it, through wallets or the treasury, made since its last report.
+    const openCompanyLoans =
+      data.reportData.type === ReportType.COMPANY &&
+      data.reportData.secondaryType === "DELIVERED"
+        ? await getOpenCompanyLoans({
+            companyId: data.loggedInUser.companyID,
+            partnerCompanyId: data.reportData.companyID,
+          })
+        : {ids: [] as number[], loansTotal: 0, creditsTotal: 0};
+    assertCompanyLoansCovered(openCompanyLoans, reportMetaData.companyNet);
+
     const report = await reportsRepository.createReport({
       loggedInUser: data.loggedInUser,
       reportData:
@@ -436,6 +453,14 @@ export class ReportsService {
       openBranchDeductions.ids,
       report.id,
     );
+    const {loans: companyLoansDeduction, credits: companyCredits} =
+      await settleCompanyLoans(openCompanyLoans.ids, report.id);
+    const companyAdjustmentsText = [
+      companyLoansDeduction ? `خصم سلف ${companyLoansDeduction}` : "",
+      companyCredits ? `إضافة مبالغ مستلمة ${companyCredits}` : "",
+    ]
+      .filter(Boolean)
+      .join(" و");
     const adjustmentsText = [
       loansDeduction ? `خصم سلف ${loansDeduction}` : "",
       clientCredits ? `إضافة مبالغ مستلمة ${clientCredits}` : "",
@@ -533,21 +558,26 @@ export class ReportsService {
         },
       });
     } else if (data.reportData.type === ReportType.COMPANY) {
+      // What the partner company actually gets: its payouts deducted, its receipts added.
+      const companyDue =
+        (reportData?.companyNet || 0) - companyLoansDeduction + companyCredits;
       await recordReportMovement(reportWallet, {
         companyID: reportData?.company.id!!,
         createdByID: reportData?.createdBy.id!!,
         data: {
           type: "WITHDRAW",
-          for: `سحب كشف شركة رقم ${report.id}`,
+          for: companyAdjustmentsText
+            ? `سحب كشف شركة رقم ${report.id} (بعد ${companyAdjustmentsText})`
+            : `سحب كشف شركة رقم ${report.id}`,
           reportID: report.id,
           branchID: data.loggedInUser.branchId,
-          paidAmount: reportData?.companyNet || 0,
+          paidAmount: companyDue,
           deliveryAgentNet: 0,
           forwardedBranchNet: 0,
           receivingBranchNet: 0,
           insideBranchNet: 0,
           branchNet: 0,
-          totalPaidAmount: reportData?.companyNet || 0,
+          totalPaidAmount: companyDue,
           approved: false,
           clientNet: 0,
         },

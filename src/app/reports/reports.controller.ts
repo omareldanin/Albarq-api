@@ -16,6 +16,8 @@ import {
 import {ReportsService} from "./reports.service";
 import {previewClientsBulk} from "./clientsBulk";
 import {previewDeliveryAgentsBulk} from "./deliveryAgentsBulk";
+import {getOpenCompanyLoans} from "../employeeWallets/walletCompanyLoans";
+import {z} from "zod";
 
 const reportsService = new ReportsService();
 
@@ -87,6 +89,22 @@ export class ReportController {
       branchID: undefined,
     });
     const data = await previewClientsBulk(loggedInUser, ordersFilters);
+    res.status(200).json({status: "success", data});
+  });
+
+  /**
+   * Before a delivered company report: the loans (سلف) paid to the partner company that it will
+   * deduct and the amounts received from it that it will add.
+   */
+  companyLoansPreview = catchAsync(async (req, res) => {
+    const loggedInUser = res.locals.user as loggedInUserType;
+    const {company_id} = z
+      .object({company_id: z.coerce.number().int().positive().max(2147483647)})
+      .parse(req.query);
+    const {ids: _ids, ...data} = await getOpenCompanyLoans({
+      companyId: loggedInUser.companyID,
+      partnerCompanyId: company_id,
+    });
     res.status(200).json({status: "success", data});
   });
 

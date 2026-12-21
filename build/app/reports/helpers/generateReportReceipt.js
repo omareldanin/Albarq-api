@@ -48,7 +48,8 @@ function reportReceiptDetails(report) {
                 type: "كشف شركة",
                 label: "الشركة",
                 name: report.companyReport?.company.name,
-                amount: report.companyNet,
+                // After our payouts to the partner deducted and the amounts received from it added.
+                amount: report.companyDue,
             };
         case "EMPLOYEE":
             return {

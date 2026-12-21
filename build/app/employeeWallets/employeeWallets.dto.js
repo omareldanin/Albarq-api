@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BranchLoanParamsSchema = exports.BranchLoansTreasuryListSchema = exports.WalletBranchParamsSchema = exports.WalletBranchLoanParamsSchema = exports.WalletBranchLoansListSchema = exports.WalletBranchLoanCreateSchema = exports.WalletClientSearchSchema = exports.WalletClientParamsSchema = exports.WalletClientLoanParamsSchema = exports.WalletClientLoansListSchema = exports.WalletClientLoanCreateSchema = exports.WalletReportParamsSchema = exports.WalletReportsListSchema = exports.EmployeeWalletResetSchema = exports.EmployeeWalletTopUpSchema = exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
+exports.CompanyParamsSchema = exports.CompanyLoanParamsSchema = exports.CompanyLoansTreasuryListSchema = exports.WalletCompanyParamsSchema = exports.WalletCompanyLoanParamsSchema = exports.WalletCompanyLoansExportSchema = exports.WalletCompanyLoansListSchema = exports.WalletCompanyLoanCreateSchema = exports.BranchLoanParamsSchema = exports.BranchLoansTreasuryListSchema = exports.WalletBranchParamsSchema = exports.WalletBranchLoanParamsSchema = exports.WalletBranchLoansExportSchema = exports.WalletBranchLoansListSchema = exports.WalletBranchLoanCreateSchema = exports.WalletClientSearchSchema = exports.WalletClientParamsSchema = exports.WalletClientLoanParamsSchema = exports.WalletClientLoansExportSchema = exports.WalletClientLoansListSchema = exports.WalletClientLoanCreateSchema = exports.WalletReportParamsSchema = exports.WalletReportsExportSchema = exports.WalletReportsListSchema = exports.EmployeeWalletResetSchema = exports.EmployeeWalletTopUpSchema = exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
 const zod_openapi_1 = require("@anatine/zod-openapi");
 const client_1 = require("@prisma/client");
 const zod_1 = require("zod");
@@ -117,6 +117,7 @@ exports.EmployeeWalletResetSchema = zod_1.z.object({ note: noteSchema }).strict(
 exports.WalletReportsListSchema = paginationSchema
     .extend({ status: zod_1.z.enum(["pending", "settled", "all"]).default("pending") })
     .strict();
+exports.WalletReportsExportSchema = exports.WalletReportsListSchema.omit({ page: true, size: true });
 exports.WalletReportParamsSchema = zod_1.z.object({ walletID: idSchema, transactionID: idSchema });
 // ---- Client loans / amounts received through a wallet (owner only) ----
 const clientLoanKind = zod_1.z.enum(["LOAN", "CREDIT"]);
@@ -135,6 +136,7 @@ exports.WalletClientLoansListSchema = paginationSchema
     kind: clientLoanKind.optional()
 })
     .strict();
+exports.WalletClientLoansExportSchema = exports.WalletClientLoansListSchema.omit({ page: true, size: true });
 exports.WalletClientLoanParamsSchema = zod_1.z.object({ walletID: idSchema, loanID: idSchema });
 exports.WalletClientParamsSchema = zod_1.z.object({ walletID: idSchema, clientID: idSchema });
 exports.WalletClientSearchSchema = paginationSchema
@@ -157,6 +159,7 @@ exports.WalletBranchLoansListSchema = paginationSchema
     kind: branchLoanKind.optional()
 })
     .strict();
+exports.WalletBranchLoansExportSchema = exports.WalletBranchLoansListSchema.omit({ page: true, size: true });
 exports.WalletBranchLoanParamsSchema = zod_1.z.object({ walletID: idSchema, entryID: idSchema });
 exports.WalletBranchParamsSchema = zod_1.z.object({ walletID: idSchema, branchID: idSchema });
 // ---- Treasury page: all branch payouts / receipts (managers) ----
@@ -168,4 +171,33 @@ exports.BranchLoansTreasuryListSchema = paginationSchema
 })
     .strict();
 exports.BranchLoanParamsSchema = zod_1.z.object({ entryID: idSchema });
+// ---- Payouts to (سلفة) / receipts from (استلام) a partner company: wallets and treasury ----
+const companyLoanKind = zod_1.z.enum(["TO_COMPANY", "FROM_COMPANY"]);
+exports.WalletCompanyLoanCreateSchema = zod_1.z
+    .object({
+    /** TO_COMPANY = سلفة للشركة, FROM_COMPANY = استلام من الشركة. */
+    kind: companyLoanKind,
+    companyID: idSchema,
+    amount: numericInput.pipe(zod_1.z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)),
+    note: zod_1.z.string().trim().max(300).optional()
+})
+    .strict();
+exports.WalletCompanyLoansListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    kind: companyLoanKind.optional()
+})
+    .strict();
+exports.WalletCompanyLoansExportSchema = exports.WalletCompanyLoansListSchema.omit({ page: true, size: true });
+exports.WalletCompanyLoanParamsSchema = zod_1.z.object({ walletID: idSchema, entryID: idSchema });
+exports.WalletCompanyParamsSchema = zod_1.z.object({ walletID: idSchema, companyID: idSchema });
+exports.CompanyLoansTreasuryListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("all"),
+    kind: companyLoanKind.optional(),
+    company_id: idSchema.optional()
+})
+    .strict();
+exports.CompanyLoanParamsSchema = zod_1.z.object({ entryID: idSchema });
+exports.CompanyParamsSchema = zod_1.z.object({ companyID: idSchema });
 //# sourceMappingURL=employeeWallets.dto.js.map

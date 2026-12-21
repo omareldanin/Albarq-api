@@ -8,6 +8,7 @@ const receivingAgentManager_1 = require("../orders/receivingAgentManager");
 const config_1 = require("../../config");
 const walletReports_1 = require("../employeeWallets/walletReports");
 const walletBranchLoans_1 = require("../employeeWallets/walletBranchLoans");
+const walletCompanyLoans_1 = require("../employeeWallets/walletCompanyLoans");
 const client_1 = require("@prisma/client");
 const AppError_1 = require("../../lib/AppError");
 // import { OrderTimelineType } from "../orders/orders.dto";
@@ -292,6 +293,16 @@ class ReportsService {
             })
             : { ids: [], total: 0, kind: "TO_BRANCH" };
         (0, walletBranchLoans_1.assertBranchDeductionCovered)(openBranchDeductions, reportMetaData.branchNet);
+        // A delivered company report deducts our open payouts (سلف) to the partner company and adds
+        // the amounts received from it, through wallets or the treasury, made since its last report.
+        const openCompanyLoans = data.reportData.type === client_1.ReportType.COMPANY &&
+            data.reportData.secondaryType === "DELIVERED"
+            ? await (0, walletCompanyLoans_1.getOpenCompanyLoans)({
+                companyId: data.loggedInUser.companyID,
+                partnerCompanyId: data.reportData.companyID,
+            })
+            : { ids: [], loansTotal: 0, creditsTotal: 0 };
+        (0, walletCompanyLoans_1.assertCompanyLoansCovered)(openCompanyLoans, reportMetaData.companyNet);
         const report = await reportsRepository.createReport({
             loggedInUser: data.loggedInUser,
             reportData: data.reportData.type === client_1.ReportType.CLIENT
@@ -305,6 +316,13 @@ class ReportsService {
         }
         const { loans: loansDeduction, credits: clientCredits } = await clientLoansRepository.settleLoans(openLoans.ids, report.id);
         const branchDeduction = await (0, walletBranchLoans_1.settleBranchDeductions)(openBranchDeductions.ids, report.id);
+        const { loans: companyLoansDeduction, credits: companyCredits } = await (0, walletCompanyLoans_1.settleCompanyLoans)(openCompanyLoans.ids, report.id);
+        const companyAdjustmentsText = [
+            companyLoansDeduction ? `خصم سلف ${companyLoansDeduction}` : "",
+            companyCredits ? `إضافة مبالغ مستلمة ${companyCredits}` : "",
+        ]
+            .filter(Boolean)
+            .join(" و");
         const adjustmentsText = [
             loansDeduction ? `خصم سلف ${loansDeduction}` : "",
             clientCredits ? `إضافة مبالغ مستلمة ${clientCredits}` : "",
@@ -398,21 +416,25 @@ class ReportsService {
             });
         }
         else if (data.reportData.type === client_1.ReportType.COMPANY) {
+            // What the partner company actually gets: its payouts deducted, its receipts added.
+            const companyDue = (reportData?.companyNet || 0) - companyLoansDeduction + companyCredits;
             await (0, walletReports_1.recordReportMovement)(reportWallet, {
                 companyID: reportData?.company.id,
                 createdByID: reportData?.createdBy.id,
                 data: {
                     type: "WITHDRAW",
-                    for: `سحب كشف شركة رقم ${report.id}`,
+                    for: companyAdjustmentsText
+                        ? `سحب كشف شركة رقم ${report.id} (بعد ${companyAdjustmentsText})`
+                        : `سحب كشف شركة رقم ${report.id}`,
                     reportID: report.id,
                     branchID: data.loggedInUser.branchId,
-                    paidAmount: reportData?.companyNet || 0,
+                    paidAmount: companyDue,
                     deliveryAgentNet: 0,
                     forwardedBranchNet: 0,
                     receivingBranchNet: 0,
                     insideBranchNet: 0,
                     branchNet: 0,
-                    totalPaidAmount: reportData?.companyNet || 0,
+                    totalPaidAmount: companyDue,
                     approved: false,
                     clientNet: 0,
                 },

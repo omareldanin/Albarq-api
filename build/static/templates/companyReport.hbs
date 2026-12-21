@@ -57,6 +57,24 @@
             <span>المبلغ المدفوع</span>
             <span>{{currency reportData.paidAmount}}</span>
           </div>
+          {{#if reportData.hasCompanyAdjustments}}
+            {{#if reportData.companyLoansDeduction}}
+              <div class="rh-due-row">
+                <span>خصم السلف المصروفة للشركة</span>
+                <span>- {{currency reportData.companyLoansDeduction}}</span>
+              </div>
+            {{/if}}
+            {{#if reportData.companyCredits}}
+              <div class="rh-due-row">
+                <span>مبالغ مستلمة من الشركة</span>
+                <span>+ {{currency reportData.companyCredits}}</span>
+              </div>
+            {{/if}}
+            <div class="rh-due-row rh-due-final">
+              <span>الصافي المستحق</span>
+              <span>{{currency reportData.companyDue}}</span>
+            </div>
+          {{/if}}
         </div>
       </div>
     </header>
@@ -110,6 +128,24 @@
             <td style="font-weight: bold">إجمالي المبلغ المستحق :
               {{currency reportData.companyNet}}</td>
           </tr>
+          {{#if reportData.hasCompanyAdjustments}}
+            {{#if reportData.companyLoansDeduction}}
+              <tr>
+                <td colspan="9" style="font-weight: bold">خصم السلف المصروفة للشركة :
+                  - {{currency reportData.companyLoansDeduction}}</td>
+              </tr>
+            {{/if}}
+            {{#if reportData.companyCredits}}
+              <tr>
+                <td colspan="9" style="font-weight: bold">مبالغ مستلمة من الشركة :
+                  + {{currency reportData.companyCredits}}</td>
+              </tr>
+            {{/if}}
+            <tr>
+              <td colspan="9" style="font-weight: bold">الصافي المستحق :
+                {{currency reportData.companyDue}}</td>
+            </tr>
+          {{/if}}
         </table>
       </div>
     </main>

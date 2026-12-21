@@ -24,7 +24,25 @@ import {
   WalletClientSearchSchema,
   WalletReportParamsSchema,
   WalletReportsListSchema,
+  WalletReportsExportSchema,
+  WalletClientLoansExportSchema,
+  WalletBranchLoansExportSchema,
+  CompanyLoanParamsSchema,
+  CompanyLoansTreasuryListSchema,
+  CompanyParamsSchema,
+  WalletCompanyLoanCreateSchema,
+  WalletCompanyLoanParamsSchema,
+  WalletCompanyLoansExportSchema,
+  WalletCompanyLoansListSchema,
+  WalletCompanyParamsSchema,
 } from "./employeeWallets.dto";
+import {WalletCompanyLoansRepository} from "./walletCompanyLoans";
+import {
+  walletBranchLoansPDF,
+  walletClientLoansPDF,
+  walletCompanyLoansPDF,
+  walletReportsPDF,
+} from "./employeeWallets.listPdf";
 import {WalletBranchLoansRepository} from "./walletBranchLoans";
 import {WalletClientLoansRepository} from "./walletClientLoans";
 import {listSelectableWallets, walletReportReceiptPDF} from "./walletReports";
@@ -36,6 +54,14 @@ import {generateWalletTransactionsPDF} from "./employeeWallets.pdf";
 const repository = new EmployeeWalletsRepository();
 const clientLoans = new WalletClientLoansRepository();
 const branchLoans = new WalletBranchLoansRepository();
+const companyLoans = new WalletCompanyLoansRepository();
+
+const sendInlinePDF = (res: Response, pdf: Buffer | Uint8Array, fileName: string) => {
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf));
+};
 
 const sendReceipt = (
   res: Response,
@@ -52,6 +78,154 @@ const sendReceipt = (
 };
 
 export class EmployeeWalletsController {
+  // ---- Payouts to / receipts from partner companies (treasury page) ----
+  getTreasuryCompanyLoans = catchAsync(async (req, res) => {
+    const filters = CompanyLoansTreasuryListSchema.parse(req.query);
+    const result = await companyLoans.listForTreasury(
+      res.locals.user as loggedInUserType,
+      filters,
+    );
+    res.status(200).json({status: "success", ...result});
+  });
+
+  getTreasuryLoanCompanies = catchAsync(async (req, res) => {
+    const {search} = WalletClientSearchSchema.parse(req.query);
+    const data = await companyLoans.treasuryCompanies(
+      res.locals.user as loggedInUserType,
+      search,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
+  getTreasuryCompanyBalance = catchAsync(async (req, res) => {
+    const {companyID} = CompanyParamsSchema.parse(req.params);
+    const data = await companyLoans.treasuryCompanyBalance(
+      res.locals.user as loggedInUserType,
+      companyID,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
+  createTreasuryCompanyLoan = catchAsync(async (req, res) => {
+    const data = WalletCompanyLoanCreateSchema.parse(req.body);
+    const entry = await companyLoans.createForTreasury(
+      res.locals.user as loggedInUserType,
+      data,
+    );
+    res.status(201).json({status: "success", data: entry});
+  });
+
+  cancelTreasuryCompanyLoan = catchAsync(async (req, res) => {
+    const {entryID} = CompanyLoanParamsSchema.parse(req.params);
+    await companyLoans.cancelForTreasury(
+      res.locals.user as loggedInUserType,
+      entryID,
+    );
+    res.status(200).json({status: "success"});
+  });
+
+  getTreasuryCompanyLoanReceipt = catchAsync(async (req, res) => {
+    const {entryID} = CompanyLoanParamsSchema.parse(req.params);
+    const pdf = await companyLoans.receiptForTreasury(
+      res.locals.user as loggedInUserType,
+      entryID,
+    );
+    sendInlinePDF(res, pdf, `company-entry-${entryID}-receipt.pdf`);
+  });
+
+  // ---- Payouts to / receipts from partner companies through a wallet ----
+  searchOwnWalletCompanies = catchAsync(async (req, res) => {
+    const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+    const filters = WalletClientSearchSchema.parse(req.query);
+    const result = await companyLoans.searchCompanies(
+      res.locals.user as loggedInUserType,
+      walletID,
+      filters,
+    );
+    res.status(200).json({status: "success", ...result});
+  });
+
+  getOwnWalletCompanyBalance = catchAsync(async (req, res) => {
+    const {walletID, companyID} = WalletCompanyParamsSchema.parse(req.params);
+    const data = await companyLoans.companyBalance(
+      res.locals.user as loggedInUserType,
+      walletID,
+      companyID,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
+  createOwnCompanyLoan = catchAsync(async (req, res) => {
+    const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+    const data = WalletCompanyLoanCreateSchema.parse(req.body);
+    const result = await companyLoans.create(
+      res.locals.user as loggedInUserType,
+      walletID,
+      data,
+    );
+    res.status(201).json({status: "success", data: result});
+  });
+
+  cancelOwnCompanyLoan = catchAsync(async (req, res) => {
+    const {walletID, entryID} = WalletCompanyLoanParamsSchema.parse(req.params);
+    const result = await companyLoans.cancel(
+      res.locals.user as loggedInUserType,
+      walletID,
+      entryID,
+    );
+    res.status(200).json({status: "success", data: result});
+  });
+
+  private listCompanyLoans = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+      const filters = WalletCompanyLoansListSchema.parse(req.query);
+      const result = await companyLoans.list(
+        res.locals.user as loggedInUserType,
+        walletID,
+        filters,
+        personal,
+      );
+      res.status(200).json({status: "success", ...result});
+    });
+  getOwnCompanyLoans = this.listCompanyLoans(true);
+  getCompanyLoans = this.listCompanyLoans(false);
+
+  private companyLoanReceipt = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID, entryID} = WalletCompanyLoanParamsSchema.parse(req.params);
+      const pdf = await companyLoans.receiptPDF(
+        res.locals.user as loggedInUserType,
+        walletID,
+        entryID,
+        personal,
+      );
+      sendInlinePDF(res, pdf, `company-entry-${entryID}-receipt.pdf`);
+    });
+  getOwnCompanyLoanReceipt = this.companyLoanReceipt(true);
+  getCompanyLoanReceipt = this.companyLoanReceipt(false);
+
+  private exportCompanyLoans = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+      const filters = WalletCompanyLoansExportSchema.parse(req.query);
+      const pdf = await walletCompanyLoansPDF(
+        res.locals.user as loggedInUserType,
+        walletID,
+        filters,
+        personal,
+      );
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="wallet-${walletID}-company-loans.pdf"`,
+      );
+      res.setHeader("Cache-Control", "private, no-store");
+      res.status(200).send(Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf));
+    });
+  exportOwnCompanyLoansPDF = this.exportCompanyLoans(true);
+  exportCompanyLoansPDF = this.exportCompanyLoans(false);
+
   // ---- Treasury page: all wallets' payouts to / receipts from branches ----
   getTreasuryBranchLoans = catchAsync(async (req, res) => {
     const filters = BranchLoansTreasuryListSchema.parse(req.query);
@@ -284,6 +458,67 @@ export class EmployeeWalletsController {
     });
   getOwnReports = this.listReports(true);
   getReports = this.listReports(false);
+
+  // ---- PDF of the other tabs (same status filter as the tab) ----
+  private sendListPDF = (
+    res: Response,
+    pdf: Buffer | Uint8Array,
+    walletID: number,
+    name: string,
+  ) => {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="wallet-${walletID}-${name}.pdf"`,
+    );
+    res.setHeader("Cache-Control", "private, no-store");
+    res.status(200).send(Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf));
+  };
+
+  private exportReports = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+      const {status} = WalletReportsExportSchema.parse(req.query);
+      const pdf = await walletReportsPDF(
+        res.locals.user as loggedInUserType,
+        walletID,
+        status,
+        personal,
+      );
+      this.sendListPDF(res, pdf, walletID, "reports");
+    });
+  exportOwnReportsPDF = this.exportReports(true);
+  exportReportsPDF = this.exportReports(false);
+
+  private exportClientLoans = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+      const filters = WalletClientLoansExportSchema.parse(req.query);
+      const pdf = await walletClientLoansPDF(
+        res.locals.user as loggedInUserType,
+        walletID,
+        filters,
+        personal,
+      );
+      this.sendListPDF(res, pdf, walletID, "client-loans");
+    });
+  exportOwnClientLoansPDF = this.exportClientLoans(true);
+  exportClientLoansPDF = this.exportClientLoans(false);
+
+  private exportBranchLoans = (personal: boolean) =>
+    catchAsync(async (req, res) => {
+      const {walletID} = EmployeeWalletParamsSchema.parse(req.params);
+      const filters = WalletBranchLoansExportSchema.parse(req.query);
+      const pdf = await walletBranchLoansPDF(
+        res.locals.user as loggedInUserType,
+        walletID,
+        filters,
+        personal,
+      );
+      this.sendListPDF(res, pdf, walletID, "branch-loans");
+    });
+  exportOwnBranchLoansPDF = this.exportBranchLoans(true);
+  exportBranchLoansPDF = this.exportBranchLoans(false);
 
   cancelOwnTransaction = catchAsync(async (req, res) => {
     const {walletID, transactionID} = WalletReportParamsSchema.parse(req.params);

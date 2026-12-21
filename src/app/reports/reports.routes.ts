@@ -61,6 +61,27 @@ router.get(
 );
 
 // «سحب لجميع العملاء»: stores of the branch's clients with orders ready for a client report.
+// Before a delivered company report: open loans to / amounts received from the company.
+router.get(
+  "/reports/company-loans-preview",
+  isLoggedIn,
+  isAutherized(
+    [
+      EmployeeRole.COMPANY_MANAGER,
+      EmployeeRole.REPOSITORIY_EMPLOYEE,
+      EmployeeRole.ACCOUNTANT,
+      EmployeeRole.BRANCH_MANAGER,
+    ],
+    [Permission.CREATE_COMPANY_REPORT],
+  ),
+  reportController.companyLoansPreview,
+  /*
+    #swagger.tags = ['Reports']
+    #swagger.description = 'Open loans to (loansTotal, deducted) and amounts received from (creditsTotal, added) the partner company, counted by its next delivered company report.'
+    #swagger.parameters['company_id'] = {in: 'query', type: 'integer', required: true}
+  */
+);
+
 router.get(
   "/reports/clients-bulk-preview",
   isLoggedIn,

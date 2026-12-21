@@ -47,6 +47,8 @@ export const reportSelect = {
   loansDeduction: true,
   clientCredits: true,
   branchDeduction: true,
+  companyLoansDeduction: true,
+  companyCredits: true,
   deliveryAgentNet: true,
   branchNet: true,
   companyNet: true,
@@ -263,6 +265,8 @@ export const AllreportSelect = {
   loansDeduction: true,
   clientCredits: true,
   branchDeduction: true,
+  companyLoansDeduction: true,
+  companyCredits: true,
   deliveryAgentNet: true,
   branchNet: true,
   companyNet: true,
@@ -438,6 +442,11 @@ export const reportReform = (
       report.branchReport?.type === "received"
         ? "مبالغ مستلمة من الفرع مسبقاً"
         : "مبالغ مصروفة للفرع مسبقاً",
+    // Delivered company reports: our payouts to the partner deducted, its receipts added.
+    companyDue:
+      report.companyNet - report.companyLoansDeduction + report.companyCredits,
+    hasCompanyAdjustments:
+      report.companyLoansDeduction > 0 || report.companyCredits > 0,
     createdBy: report.createdBy.user,
     insideOrdersCount: 0,
     total: 0,
@@ -538,6 +547,11 @@ export const AllreportReform = (
       report.branchReport?.type === "received"
         ? "مبالغ مستلمة من الفرع مسبقاً"
         : "مبالغ مصروفة للفرع مسبقاً",
+    // Delivered company reports: our payouts to the partner deducted, its receipts added.
+    companyDue:
+      report.companyNet - report.companyLoansDeduction + report.companyCredits,
+    hasCompanyAdjustments:
+      report.companyLoansDeduction > 0 || report.companyCredits > 0,
     createdBy: report.createdBy.user,
     insideOrdersCount: 0,
     total: 0,

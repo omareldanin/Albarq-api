@@ -6,6 +6,8 @@ const reports_dto_1 = require("./reports.dto");
 const reports_service_1 = require("./reports.service");
 const clientsBulk_1 = require("./clientsBulk");
 const deliveryAgentsBulk_1 = require("./deliveryAgentsBulk");
+const walletCompanyLoans_1 = require("../employeeWallets/walletCompanyLoans");
+const zod_1 = require("zod");
 const reportsService = new reports_service_1.ReportsService();
 /** Orders filters of a report being created, from the request query (shared by the bulk preview). */
 const reportOrdersFiltersInput = (query, type) => ({
@@ -70,6 +72,21 @@ class ReportController {
             branchID: undefined,
         });
         const data = await (0, clientsBulk_1.previewClientsBulk)(loggedInUser, ordersFilters);
+        res.status(200).json({ status: "success", data });
+    });
+    /**
+     * Before a delivered company report: the loans (سلف) paid to the partner company that it will
+     * deduct and the amounts received from it that it will add.
+     */
+    companyLoansPreview = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const loggedInUser = res.locals.user;
+        const { company_id } = zod_1.z
+            .object({ company_id: zod_1.z.coerce.number().int().positive().max(2147483647) })
+            .parse(req.query);
+        const { ids: _ids, ...data } = await (0, walletCompanyLoans_1.getOpenCompanyLoans)({
+            companyId: loggedInUser.companyID,
+            partnerCompanyId: company_id,
+        });
         res.status(200).json({ status: "success", data });
     });
     createReport = (0, catchAsync_1.catchAsync)(async (req, res) => {

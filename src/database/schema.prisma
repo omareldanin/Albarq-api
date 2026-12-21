@@ -44,6 +44,8 @@ model User {
   deletedClientLoans ClientLoan[] @relation("ClientLoanDeletedBy")
   branchLoans        BranchLoan[] @relation("BranchLoanCreatedBy")
   deletedBranchLoans BranchLoan[] @relation("BranchLoanDeletedBy")
+  companyLoans       CompanyLoan[] @relation("CompanyLoanCreatedBy")
+  deletedCompanyLoans CompanyLoan[] @relation("CompanyLoanDeletedBy")
   reviewedReportRequests ClientReportRequest[]
   /// Branches whose طلبات الحساب this user last opened or closed.
   reportRequestsToggledBranches Branch[] @relation("BranchReportRequestsToggle")
@@ -439,6 +441,8 @@ model Company {
   receivingReports          ReceivingReport[]
   clientLoans               ClientLoan[]
   branchLoans               BranchLoan[]
+  companyLoans              CompanyLoan[]               @relation("CompanyLoanOwner")
+  partnerCompanyLoans       CompanyLoan[]               @relation("CompanyLoanPartner")
   clientReportRequests      ClientReportRequest[]
 
   @@index([apiKeyHash])
@@ -601,6 +605,10 @@ model Order {
   @@index([forwardedBranchId, deleted, createdAt(sort: Desc)], map: "Order_forwardedBranchId_deleted_createdAt_idx")
   @@index([receivedBranchId, deleted, createdAt(sort: Desc)], map: "Order_receivedBranchId_deleted_createdAt_idx")
   @@index([pdfId], map: "Order_pdfId_idx")
+  // Treasury statistics: delivered orders not in a delivered client report (مبالغ مستحقة لعملاء),
+  // and the branch's orders not in a delivery-agent report (فلوس مع المناديب).
+  @@index([hasDeliveredClientReport, status, deleted, confirmed, clientId], map: "Order_open_client_report_idx")
+  @@index([branchId, deliveryAgentReportId, status, deleted], map: "Order_branch_agent_report_idx")
 }
 
 model Chat {
@@ -787,6 +795,10 @@ model Report {
   /// Wallet payouts to / receipts from the branch deducted from this branch report
   /// (receipts from صادر, payouts from وارد).
   branchDeduction         Float                @default(0)
+  /// Delivered company report: our payouts (سلف) to the partner company deducted from it.
+  companyLoansDeduction   Float                @default(0)
+  /// Delivered company report: amounts received from the partner company added to it.
+  companyCredits          Float                @default(0)
   branchReport            BranchReport?
   clientReport            ClientReport?
   companyReport           CompanyReport?
@@ -803,6 +815,8 @@ model Report {
   releasedLoans           ClientLoan[]         @relation("ClientLoanReleasedReport")
   settledBranchLoans      BranchLoan[]         @relation("BranchLoanReport")
   releasedBranchLoans     BranchLoan[]         @relation("BranchLoanReleasedReport")
+  settledCompanyLoans     CompanyLoan[]        @relation("CompanyLoanReport")
+  releasedCompanyLoans    CompanyLoan[]        @relation("CompanyLoanReleasedReport")
 
   @@index([type])
   @@index([employeeId])
@@ -1127,6 +1141,7 @@ model Transaction {
   employeeWallet EmployeeWallet? @relation(fields: [employeeWalletId], references: [id], onDelete: Restrict)
   clientLoan     ClientLoan?
   branchLoan     BranchLoan?
+  companyLoan    CompanyLoan?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1380,6 +1395,49 @@ enum BranchLoanKind {
   FROM_BRANCH
 }
 
+/// Payouts to (سلفة) and receipts from (استلام) a partner company, through a wallet or the
+/// treasury. Its next delivered company report deducts the payouts and adds the receipts.
+model CompanyLoan {
+  id               Int             @id @default(autoincrement())
+  /// Our company (the one paying / receiving).
+  companyId        Int
+  /// The partner company whose forwarded orders we deliver.
+  partnerCompanyId Int
+  kind             CompanyLoanKind
+  amount           Float
+  note             String          @default("")
+  transactionId    Int             @unique
+  /// Delivered company report that counted it.
+  reportId         Int?
+  /// Report that counted it before that report was deleted; used to restore it.
+  releasedReportId Int?
+  settledAt        DateTime?
+  createdById      Int?
+  createdAt        DateTime        @default(now())
+  deleted          Boolean         @default(false)
+  deletedAt        DateTime?
+  deletedById      Int?
+  company          Company         @relation("CompanyLoanOwner", fields: [companyId], references: [id], onDelete: Cascade)
+  partnerCompany   Company         @relation("CompanyLoanPartner", fields: [partnerCompanyId], references: [id], onDelete: Cascade)
+  transaction      Transaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  report           Report?         @relation("CompanyLoanReport", fields: [reportId], references: [id], onDelete: SetNull)
+  releasedReport   Report?         @relation("CompanyLoanReleasedReport", fields: [releasedReportId], references: [id], onDelete: SetNull)
+  createdBy        User?           @relation("CompanyLoanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedBy        User?           @relation("CompanyLoanDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, partnerCompanyId, reportId])
+  @@index([partnerCompanyId])
+  @@index([reportId])
+  @@index([releasedReportId])
+}
+
+enum CompanyLoanKind {
+  /// سلفة: paid to the partner company, deducted from its next delivered report.
+  TO_COMPANY
+  /// استلام: received from the partner company, added to its next delivered report.
+  FROM_COMPANY
+}
+
 /// LOAN: cash paid to a client (سلفة), deducted from its next delivered report.
 /// CREDIT: cash received from a client into a wallet, added to its next delivered report.
 enum ClientLoanKind {
@@ -1398,6 +1456,8 @@ enum TransactionType {
   TO_EMPLOYEE
   FROM_CLIENT
   TO_CLIENT
+  FROM_COMPANY
+  TO_COMPANY
 }
 
 enum EmployeeRole {

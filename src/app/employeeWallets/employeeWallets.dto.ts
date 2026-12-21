@@ -151,6 +151,7 @@ export const WalletReportsListSchema = paginationSchema
     .extend({ status: z.enum(["pending", "settled", "all"]).default("pending") })
     .strict();
 export type WalletReportsListType = z.infer<typeof WalletReportsListSchema>;
+export const WalletReportsExportSchema = WalletReportsListSchema.omit({ page: true, size: true });
 
 export const WalletReportParamsSchema = z.object({ walletID: idSchema, transactionID: idSchema });
 
@@ -177,6 +178,7 @@ export const WalletClientLoansListSchema = paginationSchema
     })
     .strict();
 export type WalletClientLoansListType = z.infer<typeof WalletClientLoansListSchema>;
+export const WalletClientLoansExportSchema = WalletClientLoansListSchema.omit({ page: true, size: true });
 
 export const WalletClientLoanParamsSchema = z.object({ walletID: idSchema, loanID: idSchema });
 export const WalletClientParamsSchema = z.object({ walletID: idSchema, clientID: idSchema });
@@ -209,6 +211,7 @@ export const WalletBranchLoansListSchema = paginationSchema
     })
     .strict();
 export type WalletBranchLoansListType = z.infer<typeof WalletBranchLoansListSchema>;
+export const WalletBranchLoansExportSchema = WalletBranchLoansListSchema.omit({ page: true, size: true });
 
 export const WalletBranchLoanParamsSchema = z.object({ walletID: idSchema, entryID: idSchema });
 export const WalletBranchParamsSchema = z.object({ walletID: idSchema, branchID: idSchema });
@@ -223,3 +226,42 @@ export const BranchLoansTreasuryListSchema = paginationSchema
     .strict();
 export type BranchLoansTreasuryListType = z.infer<typeof BranchLoansTreasuryListSchema>;
 export const BranchLoanParamsSchema = z.object({ entryID: idSchema });
+
+// ---- Payouts to (سلفة) / receipts from (استلام) a partner company: wallets and treasury ----
+const companyLoanKind = z.enum(["TO_COMPANY", "FROM_COMPANY"]);
+
+export const WalletCompanyLoanCreateSchema = z
+    .object({
+        /** TO_COMPANY = سلفة للشركة, FROM_COMPANY = استلام من الشركة. */
+        kind: companyLoanKind,
+        companyID: idSchema,
+        amount: numericInput.pipe(
+            z.coerce.number().finite().positive("المبلغ يجب أن يكون أكبر من صفر").max(1_000_000_000)
+        ),
+        note: z.string().trim().max(300).optional()
+    })
+    .strict();
+export type WalletCompanyLoanCreateType = z.infer<typeof WalletCompanyLoanCreateSchema>;
+
+export const WalletCompanyLoansListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("all"),
+        kind: companyLoanKind.optional()
+    })
+    .strict();
+export type WalletCompanyLoansListType = z.infer<typeof WalletCompanyLoansListSchema>;
+export const WalletCompanyLoansExportSchema = WalletCompanyLoansListSchema.omit({ page: true, size: true });
+
+export const WalletCompanyLoanParamsSchema = z.object({ walletID: idSchema, entryID: idSchema });
+export const WalletCompanyParamsSchema = z.object({ walletID: idSchema, companyID: idSchema });
+
+export const CompanyLoansTreasuryListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("all"),
+        kind: companyLoanKind.optional(),
+        company_id: idSchema.optional()
+    })
+    .strict();
+export type CompanyLoansTreasuryListType = z.infer<typeof CompanyLoansTreasuryListSchema>;
+export const CompanyLoanParamsSchema = z.object({ entryID: idSchema });
+export const CompanyParamsSchema = z.object({ companyID: idSchema });

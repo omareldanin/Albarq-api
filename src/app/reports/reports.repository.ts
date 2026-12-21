@@ -1007,6 +1007,15 @@ export class ReportsRepository {
             releasedReportId: updated.id,
           },
         });
+        // And for payouts to / receipts from a partner company counted by its company report.
+        await tx.companyLoan.updateMany({
+          where: {reportId: updated.id},
+          data: {
+            reportId: null,
+            settledAt: null,
+            releasedReportId: updated.id,
+          },
+        });
 
         // recompute flags AFTER deleted=true so EXISTS sees the new state
         if (needsFlagSync) {
@@ -1084,6 +1093,37 @@ export class ReportsRepository {
             "لا يمكن استعادة الكشف: المبالغ المصروفة للفرع أو المستلمة منه التي خُصمت فيه خُصمت في كشف آخر أو أُلغيت",
             400,
           );
+        }
+        const releasedCompanyEntries = await tx.companyLoan.findMany({
+          where: {releasedReportId: data.reportID},
+          select: {
+            reportId: true,
+            deleted: true,
+            transaction: {select: {deleted: true}},
+          },
+        });
+        if (
+          releasedCompanyEntries.some(
+            (entry) =>
+              entry.reportId !== null ||
+              entry.deleted ||
+              entry.transaction.deleted,
+          )
+        ) {
+          throw new AppError(
+            "لا يمكن استعادة الكشف: السلف المصروفة للشركة أو المبالغ المستلمة منها التي حُسبت فيه حُسبت في كشف آخر أو أُلغيت",
+            400,
+          );
+        }
+        if (releasedCompanyEntries.length > 0) {
+          await tx.companyLoan.updateMany({
+            where: {releasedReportId: data.reportID},
+            data: {
+              reportId: data.reportID,
+              settledAt: new Date(),
+              releasedReportId: null,
+            },
+          });
         }
         if (releasedBranchEntries.length > 0) {
           await tx.branchLoan.updateMany({

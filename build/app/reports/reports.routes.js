@@ -36,6 +36,13 @@ router.get("/reports/delivery-agents/bulk-preview", isLoggedIn_1.isLoggedIn, (0,
     client_1.EmployeeRole.BRANCH_MANAGER,
 ], [client_1.Permission.CREATE_DELIVERY_AGENT_REPORT]), reportController.deliveryAgentsBulkPreview);
 // «سحب لجميع العملاء»: stores of the branch's clients with orders ready for a client report.
+// Before a delivered company report: open loans to / amounts received from the company.
+router.get("/reports/company-loans-preview", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
+    client_1.EmployeeRole.COMPANY_MANAGER,
+    client_1.EmployeeRole.REPOSITORIY_EMPLOYEE,
+    client_1.EmployeeRole.ACCOUNTANT,
+    client_1.EmployeeRole.BRANCH_MANAGER,
+], [client_1.Permission.CREATE_COMPANY_REPORT]), reportController.companyLoansPreview);
 router.get("/reports/clients-bulk-preview", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([
     client_1.EmployeeRole.COMPANY_MANAGER,
     client_1.EmployeeRole.REPOSITORIY_EMPLOYEE,

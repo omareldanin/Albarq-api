@@ -26,6 +26,9 @@ router.get(
 );
 // Managers can see them and print the receipt, but only the owner settles.
 router.get("/employee-wallets/:walletID/reports", isLoggedIn, authorize, controller.getReports);
+// PDF of the tab's list (status: pending | settled | all), for the owner and for managers.
+router.get("/employee-wallets/mine/:walletID/reports/pdf", isLoggedIn, controller.exportOwnReportsPDF);
+router.get("/employee-wallets/:walletID/reports/pdf", isLoggedIn, authorize, controller.exportReportsPDF);
 router.get(
     "/employee-wallets/:walletID/reports/:transactionID/receipt",
     isLoggedIn,
@@ -81,6 +84,9 @@ router.get(
     controller.getOwnClientLoanReceipt
 );
 router.get("/employee-wallets/:walletID/client-loans", isLoggedIn, authorize, controller.getClientLoans);
+// PDF of the tab's list (status: open | settled | all, kind optional).
+router.get("/employee-wallets/mine/:walletID/client-loans/pdf", isLoggedIn, controller.exportOwnClientLoansPDF);
+router.get("/employee-wallets/:walletID/client-loans/pdf", isLoggedIn, authorize, controller.exportClientLoansPDF);
 router.get(
     "/employee-wallets/:walletID/client-loans/:loanID/receipt",
     isLoggedIn,
@@ -128,6 +134,88 @@ router.get(
     controller.getTreasuryBranchLoanReceipt
 );
 
+// Treasury page: payouts to (سلفة) / receipts from (استلام) partner companies, through all wallets
+// and the treasury. Counted in the partner's next delivered company report.
+router.get("/company-loans/companies", isLoggedIn, authorize, controller.getTreasuryLoanCompanies);
+router.get(
+    "/company-loans/companies/:companyID/balance",
+    isLoggedIn,
+    authorize,
+    controller.getTreasuryCompanyBalance
+);
+router.post(
+    "/company-loans",
+    isLoggedIn,
+    authorize,
+    upload.none(),
+    controller.createTreasuryCompanyLoan
+    /* #swagger.tags = ['Employee Wallets']
+       #swagger.summary = 'Pay a partner company a loan (TO_COMPANY) or receive an amount from it (FROM_COMPANY) through the treasury'
+       #swagger.description = 'A treasury WITHDRAW / DEPOSIT (main treasury for company managers, the manager branch otherwise) and the entry. The partner company next delivered company report deducts TO_COMPANY and adds FROM_COMPANY.'
+       #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['kind', 'companyID', 'amount'], properties: {kind: {type: 'string', enum: ['TO_COMPANY', 'FROM_COMPANY']}, companyID: {type: 'integer'}, amount: {type: 'number'}, note: {type: 'string', maxLength: 300}}}}}} */
+);
+router.delete("/company-loans/:entryID", isLoggedIn, authorize, controller.cancelTreasuryCompanyLoan);
+router.get(
+    "/company-loans",
+    isLoggedIn,
+    authorize,
+    controller.getTreasuryCompanyLoans
+    /* #swagger.tags = ['Employee Wallets']
+       #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['open', 'settled', 'all'], default: 'all'}
+       #swagger.parameters['kind'] = {in: 'query', type: 'string', enum: ['TO_COMPANY', 'FROM_COMPANY']}
+       #swagger.parameters['company_id'] = {in: 'query', type: 'integer'} */
+);
+router.get("/company-loans/:entryID/receipt", isLoggedIn, authorize, controller.getTreasuryCompanyLoanReceipt);
+
+// Payouts to (TO_COMPANY) and receipts from (FROM_COMPANY) a partner company through a wallet.
+// Any wallet; only the owner records or cancels them, managers can see them and print receipts.
+router.get(
+    "/employee-wallets/mine/:walletID/company-loans/companies",
+    isLoggedIn,
+    controller.searchOwnWalletCompanies
+);
+router.get(
+    "/employee-wallets/mine/:walletID/company-loans/companies/:companyID/balance",
+    isLoggedIn,
+    controller.getOwnWalletCompanyBalance
+);
+router.get("/employee-wallets/mine/:walletID/company-loans/pdf", isLoggedIn, controller.exportOwnCompanyLoansPDF);
+router
+    .route("/employee-wallets/mine/:walletID/company-loans")
+    .get(
+        isLoggedIn,
+        controller.getOwnCompanyLoans
+        /* #swagger.tags = ['Employee Wallets']
+           #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['open', 'settled', 'all'], default: 'all'}
+           #swagger.parameters['kind'] = {in: 'query', type: 'string', enum: ['TO_COMPANY', 'FROM_COMPANY']} */
+    )
+    .post(
+        isLoggedIn,
+        upload.none(),
+        controller.createOwnCompanyLoan
+        /* #swagger.tags = ['Employee Wallets']
+           #swagger.summary = 'Pay a partner company a loan (TO_COMPANY) or receive an amount from it (FROM_COMPANY)'
+           #swagger.requestBody = {required: true, content: {"application/json": {schema: {type: 'object', required: ['kind', 'companyID', 'amount'], properties: {kind: {type: 'string', enum: ['TO_COMPANY', 'FROM_COMPANY']}, companyID: {type: 'integer'}, amount: {type: 'number'}, note: {type: 'string', maxLength: 300}}}}}} */
+    );
+router.delete(
+    "/employee-wallets/mine/:walletID/company-loans/:entryID",
+    isLoggedIn,
+    controller.cancelOwnCompanyLoan
+);
+router.get(
+    "/employee-wallets/mine/:walletID/company-loans/:entryID/receipt",
+    isLoggedIn,
+    controller.getOwnCompanyLoanReceipt
+);
+router.get("/employee-wallets/:walletID/company-loans", isLoggedIn, authorize, controller.getCompanyLoans);
+router.get("/employee-wallets/:walletID/company-loans/pdf", isLoggedIn, authorize, controller.exportCompanyLoansPDF);
+router.get(
+    "/employee-wallets/:walletID/company-loans/:entryID/receipt",
+    isLoggedIn,
+    authorize,
+    controller.getCompanyLoanReceipt
+);
+
 // Payouts to (TO_BRANCH) and receipts from (FROM_BRANCH) a branch through a wallet.
 // Main-branch wallets: every branch, deducted from its next report drawn by the main branch
 // (receipts from صادر, payouts from وارد). Other wallets: their child branches, recorded only.
@@ -172,6 +260,9 @@ router.get(
     controller.getOwnBranchLoanReceipt
 );
 router.get("/employee-wallets/:walletID/branch-loans", isLoggedIn, authorize, controller.getBranchLoans);
+// PDF of the tab's list (status: open | settled | all, kind optional).
+router.get("/employee-wallets/mine/:walletID/branch-loans/pdf", isLoggedIn, controller.exportOwnBranchLoansPDF);
+router.get("/employee-wallets/:walletID/branch-loans/pdf", isLoggedIn, authorize, controller.exportBranchLoansPDF);
 router.get(
     "/employee-wallets/:walletID/branch-loans/:entryID/receipt",
     isLoggedIn,

@@ -20,6 +20,8 @@ const transactionTypes = {
     TO_EMPLOYEE: "إلى موظف",
     FROM_CLIENT: "من عميل",
     TO_CLIENT: "إلى عميل",
+    FROM_COMPANY: "من شركة",
+    TO_COMPANY: "إلى شركة",
 };
 const dates = new Intl.DateTimeFormat("ar-IQ", {
     dateStyle: "medium",
@@ -82,7 +84,11 @@ async function renderWalletTransactionsReport(report, filters) {
                                 ? row.branchLoan.kind === "TO_BRANCH"
                                     ? `إلى فرع · صرف #${row.branchLoan.id}`
                                     : `من فرع · استلام #${row.branchLoan.id}`
-                                : transactionTypes[row.type],
+                                : row.companyLoan
+                                    ? row.companyLoan.kind === "TO_COMPANY"
+                                        ? `إلى شركة ${row.companyLoan.partnerCompany.name} · سلفة #${row.companyLoan.id}`
+                                        : `من شركة ${row.companyLoan.partnerCompany.name} · استلام #${row.companyLoan.id}`
+                                    : transactionTypes[row.type],
             description: row.for,
             amount: amount(row.paidAmount),
             targetBranch: row.targetBranch?.name || "-",

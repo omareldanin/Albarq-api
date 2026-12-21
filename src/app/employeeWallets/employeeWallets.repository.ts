@@ -29,6 +29,15 @@ const walletTransactionSelect = {
   // set = a loan paid to / an amount received from a client through this wallet
   clientLoan: {select: {id: true, kind: true, reportId: true, deleted: true}},
   branchLoan: {select: {id: true, kind: true, reportId: true, deleted: true}},
+  companyLoan: {
+    select: {
+      id: true,
+      kind: true,
+      reportId: true,
+      deleted: true,
+      partnerCompany: {select: {id: true, name: true}},
+    },
+  },
   branchId: true,
   targetBranchId: true,
   targetClientId: true,
@@ -372,13 +381,14 @@ export class EmployeeWalletsRepository {
               reportId: null,
               clientLoan: {is: null},
               branchLoan: {is: null},
+              companyLoan: {is: null},
               type: {in: ["DEPOSIT", "WITHDRAW"]},
             },
             select: {id: true, type: true, paidAmount: true, approved: true},
           });
           if (!entry) {
             throw new AppError(
-              "الحركة غير موجودة، أو تُلغى من تبويبها (الكشوفات أو العملاء أو الفروع)",
+              "الحركة غير موجودة، أو تُلغى من تبويبها (الكشوفات أو العملاء أو الفروع أو الشركات)",
               404,
             );
           }

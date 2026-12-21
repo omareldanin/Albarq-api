@@ -4448,6 +4448,36 @@
                 }
             }
         },
+        "/api/v1/reports/company-loans-preview": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "description": "Open loans to (loansTotal, deducted) and amounts received from (creditsTotal, added) the partner company, counted by its next delivered company report.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "company_id",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/reports/clients-bulk-preview": {
             "get": {
                 "tags": [
@@ -7371,6 +7401,60 @@
                 }
             }
         },
+        "/api/v1/employee-wallets/mine/{walletID}/reports/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/reports/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/employee-wallets/{walletID}/reports/{transactionID}/receipt": {
             "get": {
                 "description": "",
@@ -7698,6 +7782,60 @@
                 }
             }
         },
+        "/api/v1/employee-wallets/mine/{walletID}/client-loans/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/client-loans/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/employee-wallets/{walletID}/client-loans/{loanID}/receipt": {
             "get": {
                 "description": "",
@@ -7894,6 +8032,579 @@
             "get": {
                 "description": "",
                 "parameters": [
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/company-loans/companies": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/company-loans/companies/{companyID}/balance": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "companyID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/company-loans": {
+            "post": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "summary": "Pay a partner company a loan (TO_COMPANY) or receive an amount from it (FROM_COMPANY) through the treasury",
+                "description": "A treasury WITHDRAW / DEPOSIT (main treasury for company managers, the manager branch otherwise) and the entry. The partner company next delivered company report deducts TO_COMPANY and adds FROM_COMPANY.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kind",
+                                    "companyID",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "TO_COMPANY",
+                                            "FROM_COMPANY"
+                                        ]
+                                    },
+                                    "companyID": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "enum": [
+                            "open",
+                            "settled",
+                            "all"
+                        ],
+                        "default": "all",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "enum": [
+                            "TO_COMPANY",
+                            "FROM_COMPANY"
+                        ],
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "company_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/company-loans/{entryID}": {
+            "delete": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/company-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans/companies": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans/companies/{companyID}/balance": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "companyID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans": {
+            "get": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "enum": [
+                            "open",
+                            "settled",
+                            "all"
+                        ],
+                        "default": "all",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "enum": [
+                            "TO_COMPANY",
+                            "FROM_COMPANY"
+                        ],
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Employee Wallets"
+                ],
+                "summary": "Pay a partner company a loan (TO_COMPANY) or receive an amount from it (FROM_COMPANY)",
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kind",
+                                    "companyID",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "TO_COMPANY",
+                                            "FROM_COMPANY"
+                                        ]
+                                    },
+                                    "companyID": {
+                                        "type": "integer"
+                                    },
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans/{entryID}": {
+            "delete": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/company-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entryID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/company-loans": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/company-loans/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/company-loans/{entryID}/receipt": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     {
                         "name": "entryID",
                         "in": "path",
@@ -8177,6 +8888,60 @@
             }
         },
         "/api/v1/employee-wallets/{walletID}/branch-loans": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/mine/{walletID}/branch-loans/pdf": {
+            "get": {
+                "description": "",
+                "parameters": [
+                    {
+                        "name": "walletID",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/employee-wallets/{walletID}/branch-loans/pdf": {
             "get": {
                 "description": "",
                 "parameters": [
