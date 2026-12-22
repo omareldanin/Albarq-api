@@ -4,7 +4,10 @@ import type {loggedInUserType} from "../../types/user";
 import type {TransactionCreateType} from "../transactions/transactions.dto";
 import {TransactionsRepository} from "../transactions/transaction.repository";
 import {AllreportReform, AllreportSelect} from "../reports/reports.responses";
-import {type WalletSettlement, generateReportReceiptPDF} from "../reports/helpers/generateReportReceipt";
+import {
+  type WalletSettlement,
+  generateReportReceiptPDF,
+} from "../reports/helpers/generateReportReceipt";
 
 /**
  * Reports paid out from / received into an employee's wallet (القاصة).
@@ -20,18 +23,33 @@ import {type WalletSettlement, generateReportReceiptPDF} from "../reports/helper
 
 const transactionsRepository = new TransactionsRepository();
 
-/** Only wallets of the branch of the employee creating the report. */
-const walletChoiceScope = (user: loggedInUserType) => {
+/**
+ * Only wallets of the branch of the employee creating the report. A company manager's reports go
+ * through the main treasury, so they choose among the main branch's wallets (their own branch
+ * when the company has no main repository). Company managers often have no branch of their own,
+ * which used to leave them with no wallet to choose.
+ */
+const walletChoiceScope = async (user: loggedInUserType) => {
   if (
     !user.companyID ||
-    !user.branchId ||
-    ["ADMIN", "ADMIN_ASSISTANT", "CLIENT", "CLIENT_ASSISTANT"].includes(user.role)
+    ["ADMIN", "ADMIN_ASSISTANT", "CLIENT", "CLIENT_ASSISTANT"].includes(
+      user.role,
+    )
   ) {
     throw new AppError("ليس مصرح لك باختيار قاصة", 403);
   }
+  let branchId = user.branchId ?? null;
+  if (user.role === "COMPANY_MANAGER") {
+    const mainRepository = await prisma.repository.findFirst({
+      where: {companyId: user.companyID, mainRepository: true},
+      select: {branchId: true},
+    });
+    branchId = mainRepository?.branchId ?? branchId;
+  }
+  if (!branchId) throw new AppError("ليس مصرح لك باختيار قاصة", 403);
   return {
     companyId: user.companyID,
-    branchId: user.branchId,
+    branchId,
     // Only wallets with an owner can be paid out from.
     employee: {is: {deleted: false}},
   };
@@ -39,8 +57,10 @@ const walletChoiceScope = (user: loggedInUserType) => {
 
 /** Wallets the user may choose when creating a report (no balances: those stay private). */
 export const listSelectableWallets = async (user: loggedInUserType) => {
+  console.log(await walletChoiceScope(user));
+
   const wallets = await prisma.employeeWallet.findMany({
-    where: walletChoiceScope(user),
+    where: await walletChoiceScope(user),
     orderBy: {id: "desc"},
     select: {
       id: true,
@@ -54,17 +74,23 @@ export const listSelectableWallets = async (user: loggedInUserType) => {
 };
 
 /** Checks the (optional) wallet chosen for a new report, before the report is created. */
-export const resolveReportWallet = async (user: loggedInUserType, walletID?: number | null) => {
+export const resolveReportWallet = async (
+  user: loggedInUserType,
+  walletID?: number | null,
+) => {
   if (!walletID) return null;
   const wallet = await prisma.employeeWallet.findFirst({
-    where: {id: walletID, ...walletChoiceScope(user)},
+    where: {id: walletID, ...(await walletChoiceScope(user))},
     select: {id: true, companyId: true, branchId: true, employeeId: true},
   });
-  if (!wallet) throw new AppError("القاصة المختارة غير موجودة أو غير متاحة لك", 400);
+  if (!wallet)
+    throw new AppError("القاصة المختارة غير موجودة أو غير متاحة لك", 400);
   return wallet;
 };
 
-export type ReportWallet = NonNullable<Awaited<ReturnType<typeof resolveReportWallet>>>;
+export type ReportWallet = NonNullable<
+  Awaited<ReturnType<typeof resolveReportWallet>>
+>;
 
 /**
  * Records a new report's money movement: in the treasury (no wallet), or pending in the
@@ -76,7 +102,13 @@ export const recordReportMovement = async (
 ) => {
   if (!wallet) return transactionsRepository.createTransaction(args);
 
-  const {employeeID: _employee, reportID, branchID: _branch, approved: _approved, ...amounts} = args.data;
+  const {
+    employeeID: _employee,
+    reportID,
+    branchID: _branch,
+    approved: _approved,
+    ...amounts
+  } = args.data;
   return prisma.$transaction(async (tx) => {
     const movement = await tx.transaction.create({
       data: {
@@ -103,7 +135,10 @@ export const recordReportMovement = async (
 };
 
 /** Receipt of a report transferred to a wallet, with the wallet's settlement on it. */
-export const walletReportReceiptPDF = async (reportId: number, settlement: WalletSettlement) => {
+export const walletReportReceiptPDF = async (
+  reportId: number,
+  settlement: WalletSettlement,
+) => {
   const report = await prisma.report.findFirst({
     where: {id: reportId, deleted: false},
     select: AllreportSelect,

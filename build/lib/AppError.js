@@ -6,8 +6,10 @@ class AppError extends Error {
     status;
     isOperational;
     code;
+    /** Extra data the client needs to handle this error (sent with the message). */
+    details;
     message;
-    constructor(message, statusCode, code) {
+    constructor(message, statusCode, code, details) {
         super();
         this.statusCode = statusCode;
         this.status = `${statusCode}`.startsWith("4") ? "fail" : "error";
@@ -15,6 +17,8 @@ class AppError extends Error {
         this.message = message;
         if (code)
             this.code = code;
+        if (details !== undefined)
+            this.details = details;
         Error.captureStackTrace(this, this.constructor);
     }
 }

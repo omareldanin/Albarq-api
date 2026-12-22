@@ -3,9 +3,11 @@ export class AppError extends Error {
     status: string;
     isOperational: boolean;
     code!: string;
+    /** Extra data the client needs to handle this error (sent with the message). */
+    details?: unknown;
     override message: string;
 
-    constructor(message: string, statusCode: number, code?: string) {
+    constructor(message: string, statusCode: number, code?: string, details?: unknown) {
         super();
 
         this.statusCode = statusCode;
@@ -13,6 +15,7 @@ export class AppError extends Error {
         this.isOperational = true;
         this.message = message;
         if (code) this.code = code;
+        if (details !== undefined) this.details = details;
 
         Error.captureStackTrace(this, this.constructor);
     }

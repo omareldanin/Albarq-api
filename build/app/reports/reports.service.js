@@ -8,6 +8,7 @@ const receivingAgentManager_1 = require("../orders/receivingAgentManager");
 const config_1 = require("../../config");
 const walletReports_1 = require("../employeeWallets/walletReports");
 const walletBranchLoans_1 = require("../employeeWallets/walletBranchLoans");
+const deletedReportCheck_1 = require("./deletedReportCheck");
 const walletCompanyLoans_1 = require("../employeeWallets/walletCompanyLoans");
 const client_1 = require("@prisma/client");
 const AppError_1 = require("../../lib/AppError");
@@ -142,6 +143,16 @@ class ReportsService {
         if (!orders || orders.length === 0) {
             throw new AppError_1.AppError("لا يوجد طلبات لعمل الكشف", 400);
         }
+        // A report for the same data was deleted since the last active one: warn the user first
+        // (before any order is changed), when the dashboard asks for it.
+        await (0, deletedReportCheck_1.assertNoDeletedSameReport)({
+            companyId: data.loggedInUser.companyID,
+            reportData: data.reportData,
+            orderType: data.ordersFilters.orderType,
+            clientID: data.reportData.type === client_1.ReportType.CLIENT
+                ? orders[0]?.client.id
+                : undefined,
+        });
         // Check if orders are not in another report
         if (data.reportData.type === client_1.ReportType.CLIENT) {
             for (const order of orders) {

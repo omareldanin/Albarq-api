@@ -26,6 +26,9 @@ export const ReportCreateBaseSchema = z.object({
   ordersIDs: z.array(z.coerce.string()).min(1).or(z.literal("*")),
   // Optional employee wallet (القاصة) that pays out / receives this report's amount.
   walletID: z.coerce.number().int().positive().optional(),
+  // Check first for a deleted report for the same data, and answer DELETED_REPORT_EXISTS (409)
+  // if there is one. Sent by dashboards that show that warning; without it, nothing changes.
+  warnDeletedReport: z.boolean().optional(),
 });
 
 export const ReportCreateSchema = z

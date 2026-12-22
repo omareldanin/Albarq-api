@@ -117,6 +117,7 @@ const sendErrorDev = (err, res) => {
         error: err,
         message: err.message,
         ...(err.code ? { code: err.code } : {}),
+        ...(err.details !== undefined ? { details: err.details } : {}),
         stack: err.stack
     });
 };
@@ -126,7 +127,8 @@ const sendErrorProd = (err, res) => {
         res.status(err.statusCode).json({
             status: err.status,
             message: err.message,
-            ...(err.code ? { code: err.code } : {})
+            ...(err.code ? { code: err.code } : {}),
+            ...(err.details !== undefined ? { details: err.details } : {})
         });
         // Programming or other unknown error: don't leak error details
     }

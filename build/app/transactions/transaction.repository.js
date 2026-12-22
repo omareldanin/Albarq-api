@@ -1921,7 +1921,7 @@ class TransactionsRepository {
                                     ],
                                 }
                                 : {
-                                    approvedforMain: false,
+                                    approved: false,
                                     type: "WITHDRAW",
                                     branchId: myBranchId,
                                 }),

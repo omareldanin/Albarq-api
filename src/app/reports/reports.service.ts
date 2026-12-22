@@ -9,6 +9,7 @@ import {
   getOpenBranchDeductions,
   settleBranchDeductions,
 } from "../employeeWallets/walletBranchLoans";
+import {assertNoDeletedSameReport} from "./deletedReportCheck";
 import {
   assertCompanyLoansCovered,
   getOpenCompanyLoans,
@@ -213,6 +214,18 @@ export class ReportsService {
     if (!orders || orders.length === 0) {
       throw new AppError("لا يوجد طلبات لعمل الكشف", 400);
     }
+
+    // A report for the same data was deleted since the last active one: warn the user first
+    // (before any order is changed), when the dashboard asks for it.
+    await assertNoDeletedSameReport({
+      companyId: data.loggedInUser.companyID,
+      reportData: data.reportData,
+      orderType: data.ordersFilters.orderType,
+      clientID:
+        data.reportData.type === ReportType.CLIENT
+          ? orders[0]?.client.id
+          : undefined,
+    });
 
     // Check if orders are not in another report
     if (data.reportData.type === ReportType.CLIENT) {

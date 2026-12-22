@@ -18,24 +18,39 @@ const generateReportReceipt_1 = require("../reports/helpers/generateReportReceip
  * employee commission), DEPOSIT = استلام (delivery agent, outgoing branch).
  */
 const transactionsRepository = new transaction_repository_1.TransactionsRepository();
-/** Only wallets of the branch of the employee creating the report. */
-const walletChoiceScope = (user) => {
+/**
+ * Only wallets of the branch of the employee creating the report. A company manager's reports go
+ * through the main treasury, so they choose among the main branch's wallets (their own branch
+ * when the company has no main repository). Company managers often have no branch of their own,
+ * which used to leave them with no wallet to choose.
+ */
+const walletChoiceScope = async (user) => {
     if (!user.companyID ||
-        !user.branchId ||
         ["ADMIN", "ADMIN_ASSISTANT", "CLIENT", "CLIENT_ASSISTANT"].includes(user.role)) {
         throw new AppError_1.AppError("ليس مصرح لك باختيار قاصة", 403);
     }
+    let branchId = user.branchId ?? null;
+    if (user.role === "COMPANY_MANAGER") {
+        const mainRepository = await db_1.prisma.repository.findFirst({
+            where: { companyId: user.companyID, mainRepository: true },
+            select: { branchId: true },
+        });
+        branchId = mainRepository?.branchId ?? branchId;
+    }
+    if (!branchId)
+        throw new AppError_1.AppError("ليس مصرح لك باختيار قاصة", 403);
     return {
         companyId: user.companyID,
-        branchId: user.branchId,
+        branchId,
         // Only wallets with an owner can be paid out from.
         employee: { is: { deleted: false } },
     };
 };
 /** Wallets the user may choose when creating a report (no balances: those stay private). */
 const listSelectableWallets = async (user) => {
+    console.log(await walletChoiceScope(user));
     const wallets = await db_1.prisma.employeeWallet.findMany({
-        where: walletChoiceScope(user),
+        where: await walletChoiceScope(user),
         orderBy: { id: "desc" },
         select: {
             id: true,
@@ -53,7 +68,7 @@ const resolveReportWallet = async (user, walletID) => {
     if (!walletID)
         return null;
     const wallet = await db_1.prisma.employeeWallet.findFirst({
-        where: { id: walletID, ...walletChoiceScope(user) },
+        where: { id: walletID, ...(await walletChoiceScope(user)) },
         select: { id: true, companyId: true, branchId: true, employeeId: true },
     });
     if (!wallet)

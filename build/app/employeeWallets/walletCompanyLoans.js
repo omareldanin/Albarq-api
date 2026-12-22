@@ -13,11 +13,13 @@ const AppError_1 = require("../../lib/AppError");
 const generatePDF_1 = require("../../lib/generatePDF");
 const employeeWallets_repository_1 = require("./employeeWallets.repository");
 const employeeWallets_responses_1 = require("./employeeWallets.responses");
+const walletBranchLoans_1 = require("./walletBranchLoans");
 /**
  * Payouts to (سلفة للشركة) and receipts from (استلام من الشركة) a partner company: the company
  * whose forwarded orders we deliver and pay in its delivered company report (كشف الواصل).
  *
- * Both happen at once through a wallet (any wallet) or the treasury, and the partner's next
+ * Both happen at once through a main-branch wallet or the main branch's treasury (company
+ * managers, or the main branch's manager), and the partner's next
  * delivered company report counts them: payouts are deducted from what we pay it, receipts are
  * added (like a client's loans and credits).
  */
@@ -28,6 +30,12 @@ const dates = new Intl.DateTimeFormat("en-GB", {
     timeStyle: "short",
     timeZone: "Asia/Baghdad",
 });
+const MAIN_BRANCH_ONLY = "سلف واستلام الشركات من الفرع الرئيسي فقط";
+/** New entries come only from the main branch (its wallets or its treasury). */
+const assertMainBranch = async (branchId) => {
+    if (!(await (0, walletBranchLoans_1.isMainBranch)(branchId)))
+        throw new AppError_1.AppError(MAIN_BRANCH_ONLY, 403);
+};
 /** Every other company can be a partner (same list as the company reports screen). */
 const partnerWhere = (companyId) => ({
     id: { not: companyId },
@@ -161,6 +169,7 @@ class WalletCompanyLoansRepository {
     /** Partner companies the wallet may pay or receive from. */
     searchCompanies = async (user, walletID, filters) => {
         const wallet = await walletsRepository.getOwnWallet(user, walletID);
+        await assertMainBranch(wallet.branchId);
         const { search, page, size } = filters;
         const where = {
             ...partnerWhere(wallet.companyId),
@@ -185,6 +194,7 @@ class WalletCompanyLoansRepository {
     /** What the partner's next delivered report will deduct and add. */
     companyBalance = async (user, walletID, partnerID) => {
         const wallet = await walletsRepository.getOwnWallet(user, walletID);
+        await assertMainBranch(wallet.branchId);
         return partnerBalance(wallet.companyId, partnerID);
     };
     /** سلفة للشركة / استلام من الشركة: the movement, the entry and the wallet balance, together. */
@@ -195,6 +205,14 @@ class WalletCompanyLoansRepository {
                     where,
                     select: employeeWallets_responses_1.employeeWalletSelect,
                 }));
+                const mainRepository = wallet.branchId
+                    ? await tx.repository.findFirst({
+                        where: { branchId: wallet.branchId, mainRepository: true },
+                        select: { id: true },
+                    })
+                    : null;
+                if (!mainRepository)
+                    throw new AppError_1.AppError(MAIN_BRANCH_ONLY, 403);
                 const partner = await tx.company.findFirst({
                     where: { AND: [{ id: data.companyID }, partnerWhere(wallet.companyId)] },
                     select: { id: true, name: true },
@@ -316,7 +334,7 @@ class WalletCompanyLoansRepository {
             ...(status === "open" && { reportId: null }),
             ...(status === "settled" && { reportId: { not: null } }),
         };
-        const [rows, count, open] = await Promise.all([
+        const [rows, count, open, main, anyEntry] = await Promise.all([
             db_1.prisma.companyLoan.findMany({
                 where,
                 orderBy: { id: "desc" },
@@ -326,6 +344,8 @@ class WalletCompanyLoansRepository {
             }),
             db_1.prisma.companyLoan.count({ where }),
             openTotals(base),
+            (0, walletBranchLoans_1.isMainBranch)(wallet.branchId),
+            db_1.prisma.companyLoan.findFirst({ where: base, select: { id: true } }),
         ]);
         return {
             data: rows.map(reformCompanyLoan),
@@ -333,6 +353,10 @@ class WalletCompanyLoansRepository {
             page,
             pagesCount: Math.max(1, Math.ceil(count / size)),
             open,
+            /** A main-branch wallet: the only wallets that may add entries. */
+            main,
+            /** The wallet has entries (any status), e.g. from before only main-branch wallets could. */
+            hasEntries: Boolean(anyEntry),
         };
     };
     receiptPDF = async (user, walletID, entryID, personal) => {
@@ -428,15 +452,18 @@ class WalletCompanyLoansRepository {
     };
     /** Open totals of one partner, for the add form (treasury). */
     treasuryCompanyBalance = async (user, partnerID) => {
-        treasuryScope(user);
-        return partnerBalance(user.companyID, partnerID);
+        const { companyId, branchId } = await treasurySide(user);
+        await assertMainBranch(branchId);
+        return partnerBalance(companyId, partnerID);
     };
     /**
-     * سلفة للشركة / استلام من الشركة through the treasury (company or branch manager): a treasury
-     * withdrawal / deposit and the entry, together. Counted in the partner's next delivered report.
+     * سلفة للشركة / استلام من الشركة through the main branch's treasury (company managers, or the
+     * main branch's manager): a treasury withdrawal / deposit and the entry, together. Counted in
+     * the partner's next delivered report.
      */
     createForTreasury = async (user, data) => {
         const { companyId, branchId } = await treasurySide(user);
+        await assertMainBranch(branchId);
         const partner = await db_1.prisma.company.findFirst({
             where: { AND: [{ id: data.companyID }, partnerWhere(companyId)] },
             select: { id: true, name: true },

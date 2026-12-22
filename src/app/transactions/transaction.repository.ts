@@ -1622,141 +1622,141 @@ export class TransactionsRepository {
     const {myBranchId, branchScope, createdAtFilter} = args;
     return Promise.all([
       // مبالغ مستحقه للفرع الرئيسي
-  prisma.order.aggregate({
-            _sum: {
-              paidAmount: true,
-              receivingBranchNet: true,
-              forwardedBranchNet: true,
-            },
-            _count: {id: true},
-            where: {
-              companyId: filters.companyId,
-              deleted: false,
-              status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
-              OR: [
+      prisma.order.aggregate({
+        _sum: {
+          paidAmount: true,
+          receivingBranchNet: true,
+          forwardedBranchNet: true,
+        },
+        _count: {id: true},
+        where: {
+          companyId: filters.companyId,
+          deleted: false,
+          status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
+          OR: [
+            {
+              AND: [
                 {
-                  AND: [
-                    {
-                      client: {
-                        branchId: {notIn: branchScope},
-                      },
-                    },
-                    {
-                      branchId: {in: branchScope},
-                    },
-                  ],
+                  client: {
+                    branchId: {notIn: branchScope},
+                  },
                 },
                 {
-                  AND: [
-                    {
-                      branch: {
-                        id: myBranchId,
-                        governorate: "BAGHDAD",
-                        parentBranchId: {equals: null},
-                      },
-                    },
-                    {
-                      client: {
-                        branchId: myBranchId,
-                      },
-                    },
-                  ],
+                  branchId: {in: branchScope},
                 },
               ],
-              hasMainReceivedReport: false,
             },
-          }),
+            {
+              AND: [
+                {
+                  branch: {
+                    id: myBranchId,
+                    governorate: "BAGHDAD",
+                    parentBranchId: {equals: null},
+                  },
+                },
+                {
+                  client: {
+                    branchId: myBranchId,
+                  },
+                },
+              ],
+            },
+          ],
+          hasMainReceivedReport: false,
+        },
+      }),
       // مبالغ مستحقه عند الفرع الرئيسي
-  prisma.order.aggregate({
-            _sum: {
-              paidAmount: true,
-              forwardedBranchNet: true,
-              receivingBranchNet: true,
-            },
-            _count: {id: true},
-            where: {
-              companyId: filters.companyId,
-              deleted: false,
-              confirmed: true,
-              status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
-              hasMainForwardedReport: false,
-              hasDeliveredClientReport: true,
-              OR: [
+      prisma.order.aggregate({
+        _sum: {
+          paidAmount: true,
+          forwardedBranchNet: true,
+          receivingBranchNet: true,
+        },
+        _count: {id: true},
+        where: {
+          companyId: filters.companyId,
+          deleted: false,
+          confirmed: true,
+          status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
+          hasMainForwardedReport: false,
+          hasDeliveredClientReport: true,
+          OR: [
+            {
+              AND: [
+                {branchId: {notIn: branchScope}},
                 {
-                  AND: [
-                    {branchId: {notIn: branchScope}},
-                    {
-                      client: {
-                        branchId: {in: branchScope},
-                      },
-                    },
-                  ],
-                },
-                {
-                  AND: [
-                    {
-                      branch: {
-                        id: myBranchId,
-                        governorate: "BAGHDAD",
-                        parentBranchId: {equals: null},
-                      },
-                    },
-                    {
-                      client: {
-                        branchId: myBranchId,
-                      },
-                    },
-                  ],
+                  client: {
+                    branchId: {in: branchScope},
+                  },
                 },
               ],
-              ...(createdAtFilter && {createdAt: createdAtFilter}),
             },
-          }),
+            {
+              AND: [
+                {
+                  branch: {
+                    id: myBranchId,
+                    governorate: "BAGHDAD",
+                    parentBranchId: {equals: null},
+                  },
+                },
+                {
+                  client: {
+                    branchId: myBranchId,
+                  },
+                },
+              ],
+            },
+          ],
+          ...(createdAtFilter && {createdAt: createdAtFilter}),
+        },
+      }),
       // اجمالي المبالغ المستحقه عند الفرع الرئيسي
-  prisma.order.aggregate({
-            _sum: {
-              paidAmount: true,
-              forwardedBranchNet: true,
-              receivingBranchNet: true,
-            },
-            _count: {id: true},
-            where: {
-              companyId: filters.companyId,
-              deleted: false,
-              confirmed: true,
-              status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
-              hasMainForwardedReport: false,
-              OR: [
+      prisma.order.aggregate({
+        _sum: {
+          paidAmount: true,
+          forwardedBranchNet: true,
+          receivingBranchNet: true,
+        },
+        _count: {id: true},
+        where: {
+          companyId: filters.companyId,
+          deleted: false,
+          confirmed: true,
+          status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
+          hasMainForwardedReport: false,
+          OR: [
+            {
+              AND: [
+                {branchId: {notIn: branchScope}},
                 {
-                  AND: [
-                    {branchId: {notIn: branchScope}},
-                    {
-                      client: {
-                        branchId: {in: branchScope},
-                      },
-                    },
-                  ],
-                },
-                {
-                  AND: [
-                    {
-                      branch: {
-                        id: myBranchId,
-                        governorate: "BAGHDAD",
-                        parentBranchId: {equals: null},
-                      },
-                    },
-                    {
-                      client: {
-                        branchId: myBranchId,
-                      },
-                    },
-                  ],
+                  client: {
+                    branchId: {in: branchScope},
+                  },
                 },
               ],
-              ...(createdAtFilter && {createdAt: createdAtFilter}),
             },
-          }),
+            {
+              AND: [
+                {
+                  branch: {
+                    id: myBranchId,
+                    governorate: "BAGHDAD",
+                    parentBranchId: {equals: null},
+                  },
+                },
+                {
+                  client: {
+                    branchId: myBranchId,
+                  },
+                },
+              ],
+            },
+          ],
+          ...(createdAtFilter && {createdAt: createdAtFilter}),
+        },
+      }),
     ]);
   };
 
@@ -2409,7 +2409,7 @@ export class TransactionsRepository {
                     ],
                   }
                 : {
-                    approvedforMain: false,
+                    approved: false,
                     type: "WITHDRAW",
                     branchId: myBranchId,
                   }),

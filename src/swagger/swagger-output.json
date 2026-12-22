@@ -14072,6 +14072,11 @@
                   "integer"
                 ],
                 "exclusiveMinimum": 0
+              },
+              "warnDeletedReport": {
+                "type": [
+                  "boolean"
+                ]
               }
             },
             "required": [

@@ -95,7 +95,7 @@ router.get("/company-loans", isLoggedIn_1.isLoggedIn, authorize, controller.getT
 );
 router.get("/company-loans/:entryID/receipt", isLoggedIn_1.isLoggedIn, authorize, controller.getTreasuryCompanyLoanReceipt);
 // Payouts to (TO_COMPANY) and receipts from (FROM_COMPANY) a partner company through a wallet.
-// Any wallet; only the owner records or cancels them, managers can see them and print receipts.
+// Main-branch wallets only add them; the owner cancels them, managers can see them and print receipts.
 router.get("/employee-wallets/mine/:walletID/company-loans/companies", isLoggedIn_1.isLoggedIn, controller.searchOwnWalletCompanies);
 router.get("/employee-wallets/mine/:walletID/company-loans/companies/:companyID/balance", isLoggedIn_1.isLoggedIn, controller.getOwnWalletCompanyBalance);
 router.get("/employee-wallets/mine/:walletID/company-loans/pdf", isLoggedIn_1.isLoggedIn, controller.exportOwnCompanyLoansPDF);
