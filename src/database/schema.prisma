@@ -46,6 +46,7 @@ model User {
   deletedBranchLoans BranchLoan[] @relation("BranchLoanDeletedBy")
   companyLoans       CompanyLoan[] @relation("CompanyLoanCreatedBy")
   deletedCompanyLoans CompanyLoan[] @relation("CompanyLoanDeletedBy")
+  reportBalances      ReportBalance[] @relation("ReportBalanceCreatedBy")
   reviewedReportRequests ClientReportRequest[]
   /// Branches whose طلبات الحساب this user last opened or closed.
   reportRequestsToggledBranches Branch[] @relation("BranchReportRequestsToggle")
@@ -119,6 +120,9 @@ model Employee {
   clientReports           ClientReport[]
   receivingReports        ReceivingReport[]
 
+  agentReportBalances    ReportBalance[]                  @relation("ReportBalanceAgent")
+  employeeReportBalances ReportBalance[]                  @relation("ReportBalanceEmployee")
+
   @@index([companyId])
   @@index([role])
   @@index([permissions])
@@ -172,6 +176,7 @@ model Client {
   receivingReports          ReceivingReport[]
   loans                     ClientLoan[]
   reportRequests            ClientReportRequest[]
+  reportBalances            ReportBalance[]
 
   @@index([companyId])
   @@index([branchId])
@@ -242,6 +247,7 @@ model Branch {
   dailyProfits           DailyProfit[]
   employeeWallets        EmployeeWallet[]
   walletLoans            BranchLoan[]
+  reportBalances         ReportBalance[]
 
   @@unique([name, companyId])
   @@index([companyId])
@@ -443,6 +449,8 @@ model Company {
   branchLoans               BranchLoan[]
   companyLoans              CompanyLoan[]               @relation("CompanyLoanOwner")
   partnerCompanyLoans       CompanyLoan[]               @relation("CompanyLoanPartner")
+  reportBalances            ReportBalance[]             @relation("ReportBalanceOwner")
+  partnerReportBalances     ReportBalance[]             @relation("ReportBalancePartner")
   clientReportRequests      ClientReportRequest[]
 
   @@index([apiKeyHash])
@@ -799,6 +807,12 @@ model Report {
   companyLoansDeduction   Float                @default(0)
   /// Delivered company report: amounts received from the partner company added to it.
   companyCredits          Float                @default(0)
+  /// Reports of the same type deleted since the last one was created, before this one was
+  /// made: shown as a mark on it in the reports tables.
+  deletedBeforeIds        Int[]                @default([])
+  /// Carried from earlier reports of the same party (what was left unpaid / unreceived when
+  /// they were settled in a wallet, negative when more was paid / received): added to its due.
+  carriedBalance          Float                @default(0)
   branchReport            BranchReport?
   clientReport            ClientReport?
   companyReport           CompanyReport?
@@ -817,6 +831,9 @@ model Report {
   releasedBranchLoans     BranchLoan[]         @relation("BranchLoanReleasedReport")
   settledCompanyLoans     CompanyLoan[]        @relation("CompanyLoanReport")
   releasedCompanyLoans    CompanyLoan[]        @relation("CompanyLoanReleasedReport")
+  leftBalances            ReportBalance[]      @relation("ReportBalanceSource")
+  takenBalances           ReportBalance[]      @relation("ReportBalanceTaken")
+  releasedBalances        ReportBalance[]      @relation("ReportBalanceReleased")
 
   @@index([type])
   @@index([employeeId])
@@ -1142,6 +1159,7 @@ model Transaction {
   clientLoan     ClientLoan?
   branchLoan     BranchLoan?
   companyLoan    CompanyLoan?
+  reportBalance  ReportBalance?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1427,6 +1445,57 @@ model CompanyLoan {
 
   @@index([companyId, partnerCompanyId, reportId])
   @@index([partnerCompanyId])
+  @@index([reportId])
+  @@index([releasedReportId])
+}
+
+/// What was left when a report transferred to a wallet was paid out / received for another
+/// amount: due − actually paid / received (negative when more). The party's next report of the
+/// same kind adds it to its due (the same way for every type: what is still to be paid / received).
+model ReportBalance {
+  id                  Int          @id @default(autoincrement())
+  companyId           Int
+  /// The kind of report it is carried to.
+  type                ReportType
+  /// BRANCH: "forwarded" (وارد) or "received" (صادر), and whether for child branches.
+  branchReportType    String?
+  forChildBranches    Boolean      @default(false)
+  /// The party, by type: client / branch / partner company / delivery agent / employee.
+  clientId            Int?
+  branchId            Int?
+  partnerCompanyId    Int?
+  deliveryAgentId     Int?
+  employeeId          Int?
+  amount              Float
+  /// The report whose settlement left it, and its wallet movement.
+  sourceReportId      Int
+  sourceTransactionId Int          @unique
+  /// The next report that counted it.
+  reportId            Int?
+  /// Report that counted it before that report was deleted; used to restore it.
+  releasedReportId    Int?
+  settledAt           DateTime?
+  createdById         Int?
+  createdAt           DateTime     @default(now())
+  company             Company      @relation("ReportBalanceOwner", fields: [companyId], references: [id], onDelete: Cascade)
+  client              Client?      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  branch              Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  partnerCompany      Company?     @relation("ReportBalancePartner", fields: [partnerCompanyId], references: [id], onDelete: Cascade)
+  deliveryAgent       Employee?    @relation("ReportBalanceAgent", fields: [deliveryAgentId], references: [id], onDelete: Cascade)
+  employee            Employee?    @relation("ReportBalanceEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  sourceReport        Report       @relation("ReportBalanceSource", fields: [sourceReportId], references: [id], onDelete: Cascade)
+  sourceTransaction   Transaction  @relation(fields: [sourceTransactionId], references: [id], onDelete: Cascade)
+  report              Report?      @relation("ReportBalanceTaken", fields: [reportId], references: [id], onDelete: SetNull)
+  releasedReport      Report?      @relation("ReportBalanceReleased", fields: [releasedReportId], references: [id], onDelete: SetNull)
+  createdBy           User?        @relation("ReportBalanceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, type, reportId])
+  @@index([clientId, reportId])
+  @@index([branchId, reportId])
+  @@index([partnerCompanyId, reportId])
+  @@index([deliveryAgentId, reportId])
+  @@index([employeeId, reportId])
+  @@index([sourceReportId])
   @@index([reportId])
   @@index([releasedReportId])
 }

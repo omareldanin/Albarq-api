@@ -154,6 +154,41 @@ export type WalletReportsListType = z.infer<typeof WalletReportsListSchema>;
 export const WalletReportsExportSchema = WalletReportsListSchema.omit({ page: true, size: true });
 
 export const WalletReportParamsSchema = z.object({ walletID: idSchema, transactionID: idSchema });
+// ---- Balances carried between reports (رصيد مرحّل) ----
+const carryType = z.enum(["CLIENT", "BRANCH", "COMPANY", "DELIVERY_AGENT", "EMPLOYEE"]);
+
+export const ReportBalancesListSchema = paginationSchema
+    .extend({
+        status: z.enum(["open", "settled", "all"]).default("open"),
+        type: carryType.optional(),
+        /** Company manager of the main branch: the branch whose clients / agents to show. */
+        targetBranch: z.coerce.number().int().positive().optional()
+    })
+    .strict();
+
+/** The party of the report about to be made; its open balance is added to that report. */
+export const ReportBalancePreviewSchema = z
+    .object({
+        type: carryType,
+        client_id: idSchema.optional(),
+        store_id: idSchema.optional(),
+        branch_id: idSchema.optional(),
+        order_type: z.enum(["forwarded", "received"]).optional(),
+        for_childs: z.enum(["true", "false"]).optional(),
+        company_id: idSchema.optional(),
+        delivery_agent_id: idSchema.optional(),
+        employee_id: idSchema.optional()
+    })
+    .strict();
+
+/** What was actually paid out / received; the report's due when not given. */
+export const WalletReportSettleSchema = z
+    .object({
+        amount: numericInput
+            .pipe(z.coerce.number().finite().min(0, "المبلغ لا يمكن أن يكون سالباً").max(10_000_000_000))
+            .optional()
+    })
+    .strict();
 
 // ---- Client loans / amounts received through a wallet (owner only) ----
 const clientLoanKind = z.enum(["LOAN", "CREDIT"]);

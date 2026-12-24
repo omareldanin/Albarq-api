@@ -37,7 +37,8 @@ export function reportReceiptDetails(report: ReceiptReport) {
         type: "كشف مندوب",
         label: "المندوب",
         name: report.deliveryAgentReport?.deliveryAgent.name,
-        amount: report.companyNet,
+        // With what was left from the agent's earlier reports.
+        amount: report.agentDue,
       };
     case "COMPANY":
       return {
@@ -52,7 +53,7 @@ export function reportReceiptDetails(report: ReceiptReport) {
         type: "كشف نسب موظف",
         label: "الموظف",
         name: report.employeeReport?.employee,
-        amount: report.deliveryAgentNet,
+        amount: report.employeeDue,
       };
     case "REPOSITORY":
       return {
@@ -72,6 +73,10 @@ export interface WalletSettlement {
   employee: string;
   direction: "PAY_OUT" | "RECEIVE";
   settledAt: Date | null;
+  /** What was actually paid out / received. */
+  settledAmount?: number;
+  /** Due − settledAmount, carried to the party's next report. */
+  carried?: number;
 }
 
 export async function renderReportReceipt(
@@ -124,6 +129,14 @@ export async function renderReportReceipt(
       status: settlement.settledAt
         ? `تم ${settlement.direction === "PAY_OUT" ? "الصرف" : "الاستلام"} ${dates.format(settlement.settledAt)}`
         : "قيد التجهيز",
+      // Only when paid / received for another amount than the due.
+      partial: Boolean(settlement.carried),
+      settledAmount: (settlement.settledAmount ?? 0).toLocaleString("en-GB"),
+      carriedLabel:
+        (settlement.carried ?? 0) > 0
+          ? "متبقي يُضاف للكشف القادم"
+          : "زيادة تُخصم من الكشف القادم",
+      carriedAbs: Math.abs(settlement.carried ?? 0).toLocaleString("en-GB"),
     },
   });
 }

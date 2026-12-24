@@ -1,16 +1,19 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.assertNoDeletedSameReport = exports.DELETED_REPORT_EXISTS = void 0;
+exports.markDeletedBefore = exports.assertNoDeletedBefore = exports.findDeletedBefore = exports.deletedBeforeScope = exports.DELETED_REPORT_EXISTS = void 0;
 const client_1 = require("@prisma/client");
 const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
 const locations_repository_1 = require("../locations/locations.repository");
 /**
- * Before a report is created: was a report for exactly the same data (same client and store,
- * same branch and صادر/وارد, same delivery agent, ...) deleted since the last report that is
- * still active? Then the user is warned first, so the same orders aren't drawn again by mistake.
- * Only when the client asks for it (warnDeletedReport), so other dashboards, the apps and API
- * clients create reports as before; after the warning it sends the request again without it.
+ * Reports of a type deleted since the last report of that type was created, for any client,
+ * branch, agent... in the same scope: client reports and delivery-agent reports of the same
+ * branch (the client's / the agent's branch), the other types in the whole company. The next
+ * report of that type in that scope:
+ *   - warns first, when the dashboard asks for it (warnDeletedReport): DELETED_REPORT_EXISTS
+ *     (409) with the deleted reports; the user cancels or sends it again without the check;
+ *   - is marked with their ids (deletedBeforeIds) however it is created, so the reports tables
+ *     show which report came right after a deletion.
  */
 exports.DELETED_REPORT_EXISTS = "DELETED_REPORT_EXISTS";
 const reportTypeNames = {
@@ -23,169 +26,130 @@ const reportTypeNames = {
     EMPLOYEE: "كشف موظف",
 };
 const secondaryNames = { DELIVERED: "واصل", RETURNED: "راجع" };
-const dates = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Asia/Baghdad",
-});
-/** The report's own data as stored, and how to name it to the user. */
-const sameDataOf = async (args) => {
-    const { reportData } = args;
-    switch (reportData.type) {
-        case client_1.ReportType.CLIENT: {
-            if (!args.clientID)
-                return null;
-            const secondaryType = reportData.secondaryType ?? "DELIVERED";
-            return {
-                where: {
-                    clientReport: {
-                        is: { clientId: args.clientID, storeId: reportData.storeID, secondaryType },
-                    },
-                },
-                label: async () => {
-                    const [client, store] = await Promise.all([
-                        db_1.prisma.client.findUnique({
-                            where: { id: args.clientID },
-                            select: { user: { select: { name: true } } },
-                        }),
-                        db_1.prisma.store.findUnique({
-                            where: { id: reportData.storeID },
-                            select: { name: true },
-                        }),
-                    ]);
-                    return `${secondaryNames[secondaryType]} · العميل ${client?.user.name ?? ""}${store ? ` · المتجر ${store.name}` : ""}`;
-                },
-            };
-        }
-        case client_1.ReportType.BRANCH: {
-            // Same as the report's own fields when it is created.
-            const branchType = args.orderType || "forwarded";
-            const forChildBranches = reportData.forChilds ?? false;
-            return {
-                where: {
-                    branchReport: {
-                        is: { branchId: reportData.branchID, type: branchType, forChildBranches },
-                    },
-                },
-                label: async () => {
-                    const branch = await db_1.prisma.branch.findUnique({
-                        where: { id: reportData.branchID },
-                        select: { name: true },
-                    });
-                    // «received» is البريد الصادر in the report screens.
-                    return `${branchType === "received" ? "صادر" : "وارد"} · الفرع ${branch?.name ?? ""}`;
-                },
-            };
-        }
-        case client_1.ReportType.DELIVERY_AGENT:
-            return {
-                where: {
-                    deliveryAgentReport: { is: { deliveryAgentId: reportData.deliveryAgentID } },
-                },
-                label: async () => {
-                    const agent = await db_1.prisma.employee.findUnique({
-                        where: { id: reportData.deliveryAgentID },
-                        select: { user: { select: { name: true } } },
-                    });
-                    return `المندوب ${agent?.user.name ?? ""}`;
-                },
-            };
-        case client_1.ReportType.COMPANY: {
-            const secondaryType = reportData.secondaryType ?? "DELIVERED";
-            return {
-                where: {
-                    companyReport: { is: { companyId: reportData.companyID, secondaryType } },
-                },
-                label: async () => {
-                    const company = await db_1.prisma.company.findUnique({
-                        where: { id: reportData.companyID },
-                        select: { name: true },
-                    });
-                    return `${secondaryNames[secondaryType]} · الشركة ${company?.name ?? ""}`;
-                },
-            };
-        }
-        case client_1.ReportType.GOVERNORATE:
-            return {
-                where: { governorateReport: { is: { governorate: reportData.governorate } } },
-                label: async () => `المحافظة ${locations_repository_1.governorateArabicNames[reportData.governorate] ?? reportData.governorate}`,
-            };
-        case client_1.ReportType.REPOSITORY: {
-            if (!reportData.repositoryID)
-                return null;
-            const secondaryType = reportData.secondaryType ?? "DELIVERED";
-            return {
-                where: {
-                    repositoryReport: {
-                        is: {
-                            repositoryId: reportData.repositoryID,
-                            secondaryType,
-                            targetRepositoryId: reportData.targetRepositoryId,
-                        },
-                    },
-                },
-                label: async () => {
-                    const repository = await db_1.prisma.repository.findUnique({
-                        where: { id: reportData.repositoryID },
-                        select: { name: true },
-                    });
-                    return `${secondaryNames[secondaryType]} · المخزن ${repository?.name ?? ""}${reportData.repositoryName ? ` إلى ${reportData.repositoryName}` : ""}`;
-                },
-            };
-        }
-        default:
-            return null;
+/** Most deleted reports listed in the warning (all of them are marked on the new report). */
+const LISTED = 10;
+const deletedReportSelect = {
+    id: true,
+    createdAt: true,
+    deletedAt: true,
+    baghdadOrdersCount: true,
+    governoratesOrdersCount: true,
+    deletedBy: { select: { name: true } },
+    createdBy: { select: { user: { select: { name: true } } } },
+    clientReport: {
+        select: {
+            secondaryType: true,
+            client: { select: { user: { select: { name: true } } } },
+            store: { select: { name: true } },
+        },
+    },
+    branchReport: { select: { type: true, branch: { select: { name: true } } } },
+    companyReport: { select: { secondaryType: true, company: { select: { name: true } } } },
+    deliveryAgentReport: {
+        select: { deliveryAgent: { select: { user: { select: { name: true } } } } },
+    },
+    governorateReport: { select: { governorate: true } },
+    repositoryReport: {
+        select: { secondaryType: true, repository: { select: { name: true } } },
+    },
+};
+/** Who / what the deleted report was for, as the report screens name it. */
+const labelOf = (report) => {
+    if (report.clientReport) {
+        const { secondaryType, client, store } = report.clientReport;
+        return `${secondaryNames[secondaryType]} · ${client.user.name}${store ? ` · ${store.name}` : ""}`;
     }
+    if (report.branchReport) {
+        // «received» is البريد الصادر in the report screens.
+        return `${report.branchReport.type === "received" ? "صادر" : "وارد"} · ${report.branchReport.branch.name}`;
+    }
+    if (report.companyReport) {
+        return `${secondaryNames[report.companyReport.secondaryType]} · ${report.companyReport.company.name}`;
+    }
+    if (report.deliveryAgentReport) {
+        return report.deliveryAgentReport.deliveryAgent.user.name;
+    }
+    if (report.governorateReport) {
+        return locations_repository_1.governorateArabicNames[report.governorateReport.governorate] ?? report.governorateReport.governorate;
+    }
+    if (report.repositoryReport) {
+        return `${secondaryNames[report.repositoryReport.secondaryType]} · ${report.repositoryReport.repository.name}`;
+    }
+    return "";
 };
 /**
- * Throws DELETED_REPORT_EXISTS (409) when reports for the same data were deleted after the last
- * one that is still active (or there is none). Nothing has been changed yet at this point.
+ * Client reports: the branch of the new report's client; delivery-agent reports: the branch of
+ * its agent. Other types: the whole company (null).
  */
-const assertNoDeletedSameReport = async (args) => {
-    if (!args.companyId || !args.reportData.warnDeletedReport)
-        return;
-    const same = await sameDataOf(args);
-    if (!same)
-        return;
+const deletedBeforeScope = async (args) => {
+    if (args.type === client_1.ReportType.CLIENT && args.clientID) {
+        const client = await db_1.prisma.client.findUnique({
+            where: { id: args.clientID },
+            select: { branchId: true },
+        });
+        return { clientReport: { is: { client: { branchId: client?.branchId ?? null } } } };
+    }
+    if (args.type === client_1.ReportType.DELIVERY_AGENT && args.deliveryAgentID) {
+        const agent = await db_1.prisma.employee.findUnique({
+            where: { id: args.deliveryAgentID },
+            select: { branchId: true },
+        });
+        return {
+            deliveryAgentReport: { is: { deliveryAgent: { branchId: agent?.branchId ?? null } } },
+        };
+    }
+    return null;
+};
+exports.deletedBeforeScope = deletedBeforeScope;
+/** Reports of this type (in the scope) deleted since the last active one was created. */
+const findDeletedBefore = async (args) => {
+    if (!args.companyId)
+        return { ids: [], listed: [] };
     const where = {
         companyId: args.companyId,
-        type: args.reportData.type,
-        ...same.where,
+        type: args.type,
+        ...(args.scope ?? {}),
     };
     const lastActive = await db_1.prisma.report.findFirst({
         where: { ...where, deleted: false },
         orderBy: { id: "desc" },
-        select: { id: true },
+        select: { createdAt: true },
     });
-    const deleted = await db_1.prisma.report.findMany({
-        where: {
-            ...where,
-            deleted: true,
-            ...(lastActive && { id: { gt: lastActive.id } }),
-        },
-        orderBy: { id: "desc" },
-        take: 5,
-        select: {
-            id: true,
-            createdAt: true,
-            deletedAt: true,
-            baghdadOrdersCount: true,
-            governoratesOrdersCount: true,
-            deletedBy: { select: { name: true } },
-            createdBy: { select: { user: { select: { name: true } } } },
-        },
-    });
-    if (deleted.length === 0)
+    const deletedWhere = {
+        ...where,
+        deleted: true,
+        deletedAt: lastActive ? { gt: lastActive.createdAt } : { not: null },
+    };
+    const [ids, listed] = await Promise.all([
+        db_1.prisma.report.findMany({
+            where: deletedWhere,
+            orderBy: { id: "desc" },
+            select: { id: true },
+            take: 200,
+        }),
+        db_1.prisma.report.findMany({
+            where: deletedWhere,
+            orderBy: { deletedAt: "desc" },
+            select: deletedReportSelect,
+            take: LISTED,
+        }),
+    ]);
+    return { ids: ids.map((report) => report.id), listed };
+};
+exports.findDeletedBefore = findDeletedBefore;
+/** The warning, when the dashboard asked for it and reports of the type were deleted. */
+const assertNoDeletedBefore = (args) => {
+    if (!args.warn || args.deleted.ids.length === 0)
         return;
-    const label = await same.label();
-    const typeName = reportTypeNames[args.reportData.type];
-    const latest = deleted[0];
-    throw new AppError_1.AppError(`يوجد ${typeName} محذوف لنفس البيانات (${label}): كشف رقم ${latest.id}${latest.deletedAt ? ` حُذف بتاريخ ${dates.format(latest.deletedAt)}` : ""}`, 409, exports.DELETED_REPORT_EXISTS, {
-        type: args.reportData.type,
+    const typeName = reportTypeNames[args.type];
+    const count = args.deleted.ids.length;
+    throw new AppError_1.AppError(`تم حذف ${count === 1 ? typeName : `${count} كشوفات من نوع ${typeName}`} بعد آخر ${typeName}`, 409, exports.DELETED_REPORT_EXISTS, {
+        type: args.type,
         typeName,
-        label,
-        reports: deleted.map((report) => ({
+        count,
+        reports: args.deleted.listed.map((report) => ({
             id: report.id,
+            label: labelOf(report),
             createdAt: report.createdAt,
             deletedAt: report.deletedAt,
             createdBy: report.createdBy?.user.name ?? null,
@@ -194,5 +158,15 @@ const assertNoDeletedSameReport = async (args) => {
         })),
     });
 };
-exports.assertNoDeletedSameReport = assertNoDeletedSameReport;
+exports.assertNoDeletedBefore = assertNoDeletedBefore;
+/** Marks the new report as made right after those deletions. */
+const markDeletedBefore = async (reportId, ids) => {
+    if (ids.length === 0)
+        return;
+    await db_1.prisma.report.update({
+        where: { id: reportId },
+        data: { deletedBeforeIds: ids },
+    });
+};
+exports.markDeletedBefore = markDeletedBefore;
 //# sourceMappingURL=deletedReportCheck.js.map

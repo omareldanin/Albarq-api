@@ -873,6 +873,15 @@ class ReportsRepository {
                     releasedReportId: updated.id,
                 },
             });
+            // And for balances carried from the party's earlier reports.
+            await tx.reportBalance.updateMany({
+                where: { reportId: updated.id },
+                data: {
+                    reportId: null,
+                    settledAt: null,
+                    releasedReportId: updated.id,
+                },
+            });
             // recompute flags AFTER deleted=true so EXISTS sees the new state
             if (needsFlagSync) {
                 const joinTable = report?.type === "CLIENT"
@@ -919,6 +928,23 @@ class ReportsRepository {
                 entry.deleted ||
                 entry.transaction.deleted)) {
                 throw new AppError_1.AppError("لا يمكن استعادة الكشف: المبالغ المصروفة للفرع أو المستلمة منه التي خُصمت فيه خُصمت في كشف آخر أو أُلغيت", 400);
+            }
+            const releasedBalances = await tx.reportBalance.findMany({
+                where: { releasedReportId: data.reportID },
+                select: { reportId: true },
+            });
+            if (releasedBalances.some((balance) => balance.reportId !== null)) {
+                throw new AppError_1.AppError("لا يمكن استعادة الكشف: الرصيد السابق الذي حُسب فيه حُسب في كشف آخر", 400);
+            }
+            if (releasedBalances.length > 0) {
+                await tx.reportBalance.updateMany({
+                    where: { releasedReportId: data.reportID },
+                    data: {
+                        reportId: data.reportID,
+                        settledAt: new Date(),
+                        releasedReportId: null,
+                    },
+                });
             }
             const releasedCompanyEntries = await tx.companyLoan.findMany({
                 where: { releasedReportId: data.reportID },

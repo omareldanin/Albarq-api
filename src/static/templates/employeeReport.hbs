@@ -31,6 +31,16 @@
             <span>{{date reportData.createdAt}}</span></td>
           <td style="width: 25%;"></td>
         </tr>
+        {{#if reportData.carriedBalance}}
+          <tr>
+            <td style="width: 25%;">رصيد سابق:
+              <span>{{reportData.carriedBalanceText}}</span></td>
+            <td style="width: 25%;">المستحق للموظف:
+              <span>{{currency reportData.employeeDue}}</span></td>
+            <td style="width: 25%;"></td>
+            <td style="width: 25%;"></td>
+          </tr>
+        {{/if}}
         {{!-- <tr>
           <td style="width: 25%;">صافي الموظف:
             <span>{{currency reportData.deliveryAgentNet}}</span></td>

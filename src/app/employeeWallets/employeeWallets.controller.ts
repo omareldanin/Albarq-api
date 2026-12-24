@@ -24,6 +24,9 @@ import {
   WalletClientSearchSchema,
   WalletReportParamsSchema,
   WalletReportsListSchema,
+  WalletReportSettleSchema,
+  ReportBalancePreviewSchema,
+  ReportBalancesListSchema,
   WalletReportsExportSchema,
   WalletClientLoansExportSchema,
   WalletBranchLoansExportSchema,
@@ -37,6 +40,8 @@ import {
   WalletCompanyParamsSchema,
 } from "./employeeWallets.dto";
 import {WalletCompanyLoansRepository} from "./walletCompanyLoans";
+import {listReportBalances, previewOpenBalance} from "./reportBalances";
+import {prisma} from "../../database/db";
 import {
   walletBranchLoansPDF,
   walletClientLoansPDF,
@@ -78,6 +83,49 @@ const sendReceipt = (
 };
 
 export class EmployeeWalletsController {
+  // ---- Balances carried between reports (رصيد مرحّل) ----
+  getReportBalances = catchAsync(async (req, res) => {
+    const filters = ReportBalancesListSchema.parse(req.query);
+    const result = await listReportBalances(
+      res.locals.user as loggedInUserType,
+      filters,
+    );
+    res.status(200).json({status: "success", ...result});
+  });
+
+  /** The open balance the party's next report will add (report screens). */
+  getReportBalancePreview = catchAsync(async (req, res) => {
+    const query = ReportBalancePreviewSchema.parse(req.query);
+    let clientId = query.client_id;
+    if (query.type === "CLIENT" && !clientId && query.store_id) {
+      const store = await prisma.store.findUnique({
+        where: {id: query.store_id},
+        select: {clientId: true},
+      });
+      clientId = store?.clientId;
+    }
+    const party = {
+      type: query.type,
+      clientId,
+      branchId: query.branch_id,
+      branchReportType: query.order_type ?? "forwarded",
+      forChildBranches: query.for_childs === "true",
+      partnerCompanyId: query.company_id,
+      deliveryAgentId: query.delivery_agent_id,
+      employeeId: query.employee_id,
+    };
+    const hasParty =
+      (query.type === "CLIENT" && clientId) ||
+      (query.type === "BRANCH" && query.branch_id) ||
+      (query.type === "COMPANY" && query.company_id) ||
+      (query.type === "DELIVERY_AGENT" && query.delivery_agent_id) ||
+      (query.type === "EMPLOYEE" && query.employee_id);
+    const data = hasParty
+      ? await previewOpenBalance(res.locals.user as loggedInUserType, party)
+      : {total: 0, count: 0};
+    res.status(200).json({status: "success", data});
+  });
+
   // ---- Payouts to / receipts from partner companies (treasury page) ----
   getTreasuryCompanyLoans = catchAsync(async (req, res) => {
     const filters = CompanyLoansTreasuryListSchema.parse(req.query);
@@ -534,10 +582,12 @@ export class EmployeeWalletsController {
     const {walletID, transactionID} = WalletReportParamsSchema.parse(
       req.params,
     );
+    const {amount} = WalletReportSettleSchema.parse(req.body ?? {});
     const data = await repository.settleReportMovement(
       res.locals.user as loggedInUserType,
       walletID,
       transactionID,
+      amount,
     );
     res.status(200).json({status: "success", data});
   });

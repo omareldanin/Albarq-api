@@ -75,6 +75,10 @@
           {{#if walletSettlement}}
             <tr><th>القاصة:</th><td><bdi dir="ltr">#{{walletSettlement.walletID}}</bdi> · {{walletSettlement.employee}}</td></tr>
             <tr><th>حالة {{walletSettlement.action}}:</th><td>{{walletSettlement.status}}</td></tr>
+            {{#if walletSettlement.partial}}
+              <tr><th>المبلغ المدفوع فعلياً:</th><td><bdi dir="ltr">{{walletSettlement.settledAmount}}</bdi> د.ع</td></tr>
+              <tr><th>{{walletSettlement.carriedLabel}}:</th><td><bdi dir="ltr">{{walletSettlement.carriedAbs}}</bdi> د.ع</td></tr>
+            {{/if}}
           {{/if}}
           <tr><th>إجمالي عدد الطلبات:</th><td><bdi
                 dir="ltr"

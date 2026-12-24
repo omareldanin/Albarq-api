@@ -101,6 +101,12 @@
                   <span>+ {{currency reportData.clientCredits}}</span>
                 </div>
               {{/if}}
+              {{#if reportData.carriedBalance}}
+                <div class="rh-due-row">
+                  <span>رصيد سابق من كشوفات سابقة</span>
+                  <span>{{reportData.carriedBalanceText}}</span>
+                </div>
+              {{/if}}
               <div class="rh-due-row rh-due-final">
                 <span>الصافي المستحق</span>
                 <span>{{currency reportData.clientDue}}</span>
@@ -185,6 +191,12 @@
                 <td style="font-weight: bold">+ {{currency
                     reportData.clientCredits
                   }}</td>
+              </tr>
+            {{/if}}
+            {{#if reportData.carriedBalance}}
+              <tr>
+                <td colspan="7" style="font-weight: bold;width:50%">رصيد سابق من كشوفات سابقة</td>
+                <td style="font-weight: bold">{{reportData.carriedBalanceText}}</td>
               </tr>
             {{/if}}
             <tr>

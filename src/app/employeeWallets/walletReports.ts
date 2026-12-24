@@ -57,8 +57,6 @@ const walletChoiceScope = async (user: loggedInUserType) => {
 
 /** Wallets the user may choose when creating a report (no balances: those stay private). */
 export const listSelectableWallets = async (user: loggedInUserType) => {
-  console.log(await walletChoiceScope(user));
-
   const wallets = await prisma.employeeWallet.findMany({
     where: await walletChoiceScope(user),
     orderBy: {id: "desc"},

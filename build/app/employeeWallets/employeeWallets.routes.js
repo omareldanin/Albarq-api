@@ -9,6 +9,14 @@ const employeeWallets_controller_1 = require("./employeeWallets.controller");
 const router = (0, express_1.Router)();
 const controller = new employeeWallets_controller_1.EmployeeWalletsController();
 const authorize = (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPANY_MANAGER, client_1.EmployeeRole.BRANCH_MANAGER]);
+// Balances carried between reports (رصيد مرحّل): left when a report was paid out / received
+// from a wallet for another amount; the party's next report adds them.
+router.get("/report-balances/preview", isLoggedIn_1.isLoggedIn, controller.getReportBalancePreview);
+router.get("/report-balances", isLoggedIn_1.isLoggedIn, authorize, controller.getReportBalances
+/* #swagger.tags = ['Employee Wallets']
+   #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['open', 'settled', 'all'], default: 'open'}
+   #swagger.parameters['type'] = {in: 'query', type: 'string', enum: ['CLIENT', 'BRANCH', 'COMPANY', 'DELIVERY_AGENT', 'EMPLOYEE']} */
+);
 // Wallets that can be chosen when creating a report (optional).
 router.get("/employee-wallets/selectable", isLoggedIn_1.isLoggedIn, controller.getSelectableWallets);
 // Reports transferred to a wallet: its owner pays them out / receives them and prints a receipt.

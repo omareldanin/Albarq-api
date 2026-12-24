@@ -9,6 +9,19 @@ const router = Router();
 const controller = new EmployeeWalletsController();
 const authorize = isAutherized([EmployeeRole.COMPANY_MANAGER, EmployeeRole.BRANCH_MANAGER]);
 
+// Balances carried between reports (رصيد مرحّل): left when a report was paid out / received
+// from a wallet for another amount; the party's next report adds them.
+router.get("/report-balances/preview", isLoggedIn, controller.getReportBalancePreview);
+router.get(
+    "/report-balances",
+    isLoggedIn,
+    authorize,
+    controller.getReportBalances
+    /* #swagger.tags = ['Employee Wallets']
+       #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['open', 'settled', 'all'], default: 'open'}
+       #swagger.parameters['type'] = {in: 'query', type: 'string', enum: ['CLIENT', 'BRANCH', 'COMPANY', 'DELIVERY_AGENT', 'EMPLOYEE']} */
+);
+
 // Wallets that can be chosen when creating a report (optional).
 router.get("/employee-wallets/selectable", isLoggedIn, controller.getSelectableWallets);
 

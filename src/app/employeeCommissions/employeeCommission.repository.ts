@@ -1,5 +1,11 @@
 import {prisma} from "../../database/db";
 import {recordReportMovement, resolveReportWallet} from "../employeeWallets/walletReports";
+import {
+  assertCarryCovered,
+  carriedText,
+  getOpenBalances,
+  takeBalances,
+} from "../employeeWallets/reportBalances";
 import {AppError} from "../../lib/AppError";
 import {loggedInUserType} from "../../types/user";
 import {EmployeeClientCommissionUpsertType} from "./employeeCommissions.dto";
@@ -199,6 +205,14 @@ export class EmployeeClientCommissionRepository {
       endDate,
     });
 
+    // What was left unpaid (or paid over) when the employee's earlier reports were paid out
+    // from a wallet: added to this report's commission.
+    const openCarry = await getOpenBalances(loggedInUser.companyID, {
+      type: "EMPLOYEE",
+      employeeId: employeeID,
+    });
+    assertCarryCovered({baseDue: data.totalCommission || 0, carried: openCarry.total});
+
     const CONNECT_BATCH_SIZE = 1000;
 
     const createdReport = await prisma.$transaction(
@@ -263,15 +277,16 @@ export class EmployeeClientCommissionRepository {
     // Preserve the existing withdrawal call after the report transaction commits.
     // This is a separate database operation; see README for its existing failure behavior.
     if (createdReport) {
+      const carried = await takeBalances(openCarry.ids, createdReport.id);
       await recordReportMovement(reportWallet, {
         companyID: loggedInUser.companyID!!,
         createdByID: loggedInUser.id!!,
         data: {
           type: "WITHDRAW",
-          for: `سحب كشف نسب موظف رقم ${createdReport.id}`,
+          for: `سحب كشف نسب موظف رقم ${createdReport.id}${carriedText(carried)}`,
           reportID: createdReport.id,
           branchID: loggedInUser.branchId,
-          paidAmount: data.totalCommission || 0,
+          paidAmount: (data.totalCommission || 0) + carried,
           deliveryAgentNet: data.totalCommission || 0,
           forwardedBranchNet: 0,
           receivingBranchNet: 0,

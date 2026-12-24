@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CompanyParamsSchema = exports.CompanyLoanParamsSchema = exports.CompanyLoansTreasuryListSchema = exports.WalletCompanyParamsSchema = exports.WalletCompanyLoanParamsSchema = exports.WalletCompanyLoansExportSchema = exports.WalletCompanyLoansListSchema = exports.WalletCompanyLoanCreateSchema = exports.BranchLoanParamsSchema = exports.BranchLoansTreasuryListSchema = exports.WalletBranchParamsSchema = exports.WalletBranchLoanParamsSchema = exports.WalletBranchLoansExportSchema = exports.WalletBranchLoansListSchema = exports.WalletBranchLoanCreateSchema = exports.WalletClientSearchSchema = exports.WalletClientParamsSchema = exports.WalletClientLoanParamsSchema = exports.WalletClientLoansExportSchema = exports.WalletClientLoansListSchema = exports.WalletClientLoanCreateSchema = exports.WalletReportParamsSchema = exports.WalletReportsExportSchema = exports.WalletReportsListSchema = exports.EmployeeWalletResetSchema = exports.EmployeeWalletTopUpSchema = exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
+exports.CompanyParamsSchema = exports.CompanyLoanParamsSchema = exports.CompanyLoansTreasuryListSchema = exports.WalletCompanyParamsSchema = exports.WalletCompanyLoanParamsSchema = exports.WalletCompanyLoansExportSchema = exports.WalletCompanyLoansListSchema = exports.WalletCompanyLoanCreateSchema = exports.BranchLoanParamsSchema = exports.BranchLoansTreasuryListSchema = exports.WalletBranchParamsSchema = exports.WalletBranchLoanParamsSchema = exports.WalletBranchLoansExportSchema = exports.WalletBranchLoansListSchema = exports.WalletBranchLoanCreateSchema = exports.WalletClientSearchSchema = exports.WalletClientParamsSchema = exports.WalletClientLoanParamsSchema = exports.WalletClientLoansExportSchema = exports.WalletClientLoansListSchema = exports.WalletClientLoanCreateSchema = exports.WalletReportSettleSchema = exports.ReportBalancePreviewSchema = exports.ReportBalancesListSchema = exports.WalletReportParamsSchema = exports.WalletReportsExportSchema = exports.WalletReportsListSchema = exports.EmployeeWalletResetSchema = exports.EmployeeWalletTopUpSchema = exports.EmployeeWalletTransactionCreateOpenAPISchema = exports.EmployeeWalletTransactionCreateSchema = exports.EmployeeWalletTargetsSchema = exports.EmployeeWalletUpdateOpenAPISchema = exports.EmployeeWalletCreateOpenAPISchema = exports.EmployeeWalletTransactionsExportSchema = exports.EmployeeWalletTransactionsSchema = exports.EmployeeWalletListSchema = exports.EmployeeWalletParamsSchema = exports.EmployeeWalletUpdateSchema = exports.EmployeeWalletCreateSchema = void 0;
 const zod_openapi_1 = require("@anatine/zod-openapi");
 const client_1 = require("@prisma/client");
 const zod_1 = require("zod");
@@ -119,6 +119,38 @@ exports.WalletReportsListSchema = paginationSchema
     .strict();
 exports.WalletReportsExportSchema = exports.WalletReportsListSchema.omit({ page: true, size: true });
 exports.WalletReportParamsSchema = zod_1.z.object({ walletID: idSchema, transactionID: idSchema });
+// ---- Balances carried between reports (رصيد مرحّل) ----
+const carryType = zod_1.z.enum(["CLIENT", "BRANCH", "COMPANY", "DELIVERY_AGENT", "EMPLOYEE"]);
+exports.ReportBalancesListSchema = paginationSchema
+    .extend({
+    status: zod_1.z.enum(["open", "settled", "all"]).default("open"),
+    type: carryType.optional(),
+    /** Company manager of the main branch: the branch whose clients / agents to show. */
+    targetBranch: zod_1.z.coerce.number().int().positive().optional()
+})
+    .strict();
+/** The party of the report about to be made; its open balance is added to that report. */
+exports.ReportBalancePreviewSchema = zod_1.z
+    .object({
+    type: carryType,
+    client_id: idSchema.optional(),
+    store_id: idSchema.optional(),
+    branch_id: idSchema.optional(),
+    order_type: zod_1.z.enum(["forwarded", "received"]).optional(),
+    for_childs: zod_1.z.enum(["true", "false"]).optional(),
+    company_id: idSchema.optional(),
+    delivery_agent_id: idSchema.optional(),
+    employee_id: idSchema.optional()
+})
+    .strict();
+/** What was actually paid out / received; the report's due when not given. */
+exports.WalletReportSettleSchema = zod_1.z
+    .object({
+    amount: numericInput
+        .pipe(zod_1.z.coerce.number().finite().min(0, "المبلغ لا يمكن أن يكون سالباً").max(10_000_000_000))
+        .optional()
+})
+    .strict();
 // ---- Client loans / amounts received through a wallet (owner only) ----
 const clientLoanKind = zod_1.z.enum(["LOAN", "CREDIT"]);
 exports.WalletClientLoanCreateSchema = zod_1.z

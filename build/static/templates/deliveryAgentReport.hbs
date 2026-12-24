@@ -57,6 +57,16 @@
             <span>صافي المندوب</span>
             <span>{{currency reportData.deliveryAgentNet}}</span>
           </div>
+          {{#if reportData.carriedBalance}}
+            <div class="rh-due-row">
+              <span>رصيد سابق من كشوفات سابقة</span>
+              <span>{{reportData.carriedBalanceText}}</span>
+            </div>
+            <div class="rh-due-row rh-due-final">
+              <span>المطلوب من المندوب</span>
+              <span>{{currency reportData.agentDue}}</span>
+            </div>
+          {{/if}}
         </div>
       </div>
     </header>
@@ -113,6 +123,14 @@
             <td>اجمالي صافي المندوب:
               {{currency reportData.deliveryAgentNet}}</td>
           </tr>
+          {{#if reportData.carriedBalance}}
+            <tr>
+              <td colspan="9" style="font-weight: bold">رصيد سابق من كشوفات سابقة :
+                {{reportData.carriedBalanceText}}</td>
+              <td style="font-weight: bold">المطلوب من المندوب :
+                {{currency reportData.agentDue}}</td>
+            </tr>
+          {{/if}}
         </table>
       </div>
     </main>

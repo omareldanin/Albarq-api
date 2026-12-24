@@ -7,6 +7,7 @@ const AppError_1 = require("../../lib/AppError");
 const albarqCompany_1 = require("../../lib/albarqCompany");
 const transactions_responses_1 = require("../transactions/transactions.responses");
 const employeeWallets_responses_1 = require("./employeeWallets.responses");
+const reportBalances_1 = require("./reportBalances");
 const walletTransactionSelect = {
     ...transactions_responses_1.transactionSelect,
     employeeWalletId: true,
@@ -18,6 +19,8 @@ const walletTransactionSelect = {
     // set = a loan paid to / an amount received from a client through this wallet
     clientLoan: { select: { id: true, kind: true, reportId: true, deleted: true } },
     branchLoan: { select: { id: true, kind: true, reportId: true, deleted: true } },
+    // A report paid out / received for another amount: due − actual.
+    reportBalance: { select: { amount: true } },
     companyLoan: {
         select: {
             id: true,
@@ -42,6 +45,8 @@ const walletReportMovementSelect = {
     createdAt: true,
     updatedAt: true,
     createdBy: { select: { id: true, name: true } },
+    // Set when it was paid out / received for another amount than its due.
+    reportBalance: { select: { amount: true, reportId: true } },
     report: {
         select: {
             id: true,
@@ -93,6 +98,12 @@ const reformReportMovement = (row) => {
         store: "extra" in kind ? (kind.extra ?? null) : null,
         direction: row.type === "WITHDRAW" ? "PAY_OUT" : "RECEIVE",
         amount: row.paidAmount,
+        /** What was actually paid out / received (settled only). */
+        settledAmount: row.approved ? row.paidAmount - (row.reportBalance?.amount ?? 0) : null,
+        /** Carried to the party's next report (negative: deducted from it); 0 when paid in full. */
+        carried: row.reportBalance?.amount ?? 0,
+        /** The next report that counted the carried balance. */
+        carriedToReportId: row.reportBalance?.reportId ?? null,
         settled: row.approved,
         settledAt: row.approved ? row.updatedAt : null,
         createdAt: row.createdAt,
@@ -658,8 +669,10 @@ class EmployeeWalletsRepository {
     /**
      * The wallet's owner pays out (صرف) or receives (استلام) a report transferred to it.
      * Pay out: pending and available go down, spent goes up. Receive: pending down, available up.
+     * `settledAmount` is what was actually paid / received (the report's due when not given); the
+     * difference is carried to the party's next report of the same kind (ReportBalance).
      */
-    settleReportMovement = async (user, walletID, transactionID) => {
+    settleReportMovement = async (user, walletID, transactionID, settledAmount) => {
         try {
             return await db_1.prisma.$transaction(async (tx) => {
                 const wallet = await this.getOwnWallet(user, walletID, async (where) => tx.employeeWallet.findFirst({ where, select: employeeWallets_responses_1.employeeWalletSelect }));
@@ -671,10 +684,22 @@ class EmployeeWalletsRepository {
                     throw new AppError_1.AppError("الكشف غير موجود في هذه القاصة", 404);
                 if (movement.approved)
                     throw new AppError_1.AppError("تم صرف/استلام هذا الكشف بالفعل", 400);
-                const amount = movement.paidAmount;
+                // The report's due stays on the movement; the wallet moves what was actually paid.
+                const due = movement.paidAmount;
+                const amount = settledAmount ?? due;
+                const carried = due - amount;
                 const payOut = movement.type === "WITHDRAW";
                 if (payOut && wallet.total < amount) {
-                    throw new AppError_1.AppError(`الرصيد المتاح (${wallet.total.toLocaleString("en-US")}) لا يكفي لصرف الكشف (${amount.toLocaleString("en-US")}). اطلب شحن المحفظة أولاً`, 400);
+                    throw new AppError_1.AppError(`الرصيد المتاح (${wallet.total.toLocaleString("en-US")}) لا يكفي لصرف ${amount.toLocaleString("en-US")}. اطلب شحن المحفظة أولاً`, 400);
+                }
+                const party = carried !== 0
+                    ? (0, reportBalances_1.partyFromReport)(await tx.report.findUnique({
+                        where: { id: movement.reportId },
+                        select: reportBalances_1.reportPartySelect,
+                    }))
+                    : null;
+                if (carried !== 0 && !party) {
+                    throw new AppError_1.AppError("هذا الكشف يُصرف أو يُستلم بمبلغه كاملاً فقط", 400);
                 }
                 // Only one settlement, even if the button is pressed twice.
                 const done = await tx.transaction.updateMany({
@@ -683,15 +708,35 @@ class EmployeeWalletsRepository {
                 });
                 if (done.count !== 1)
                     throw new AppError_1.AppError("تم تغيير الكشف، يرجى التحديث", 409);
+                // The whole due leaves «قيد التجهيز»; the balance moves by what was actually paid.
                 const updated = await tx.employeeWallet.update({
                     where: { id: wallet.id },
                     data: payOut
-                        ? { pending: { decrement: amount }, total: { decrement: amount }, paid: { increment: amount } }
-                        : { pending: { decrement: amount }, total: { increment: amount } },
+                        ? { pending: { decrement: due }, total: { decrement: amount }, paid: { increment: amount } }
+                        : { pending: { decrement: due }, total: { increment: amount } },
                     select: employeeWallets_responses_1.employeeWalletSelect,
                 });
                 await tx.report.update({ where: { id: movement.reportId }, data: { status: "PAID" } });
-                return { wallet: updated, transactionId: movement.id, reportId: movement.reportId };
+                if (carried !== 0 && party) {
+                    await tx.reportBalance.create({
+                        data: {
+                            ...party,
+                            companyId: wallet.companyId,
+                            amount: carried,
+                            sourceReportId: movement.reportId,
+                            sourceTransactionId: movement.id,
+                            createdById: user.id,
+                        },
+                    });
+                }
+                return {
+                    wallet: updated,
+                    transactionId: movement.id,
+                    reportId: movement.reportId,
+                    settledAmount: amount,
+                    /** Carried to the party's next report (negative: deducted from it). */
+                    carried,
+                };
             }, { isolationLevel: client_1.Prisma.TransactionIsolationLevel.Serializable });
         }
         catch (error) {
@@ -703,7 +748,15 @@ class EmployeeWalletsRepository {
         const wallet = await this.walletFor(user, walletID, personal);
         const movement = await db_1.prisma.transaction.findFirst({
             where: { id: transactionID, ...this.reportMovementWhere(wallet.id, "all") },
-            select: { id: true, type: true, approved: true, reportId: true, updatedAt: true },
+            select: {
+                id: true,
+                type: true,
+                approved: true,
+                reportId: true,
+                updatedAt: true,
+                paidAmount: true,
+                reportBalance: { select: { amount: true } },
+            },
         });
         if (!movement?.reportId)
             throw new AppError_1.AppError("الكشف غير موجود في هذه القاصة", 404);
@@ -718,6 +771,8 @@ class EmployeeWalletsRepository {
                 employee: wallet.employee?.user.name ?? "-",
                 direction: movement.type === "WITHDRAW" ? "PAY_OUT" : "RECEIVE",
                 settledAt: movement.approved ? movement.updatedAt : null,
+                settledAmount: movement.paidAmount - (movement.reportBalance?.amount ?? 0),
+                carried: movement.reportBalance?.amount ?? 0,
             },
         };
     };

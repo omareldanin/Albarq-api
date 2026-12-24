@@ -102,7 +102,11 @@ const walletReportsPDF = async (user, walletID, status, personal) => {
             row.store ? `${row.entityName} · ${row.store}` : row.entityName,
             row.direction === "PAY_OUT" ? "صرف" : "استلام",
             amount(row.amount),
-            row.settled ? "تم" : "قيد التجهيز",
+            row.settled
+                ? row.carried
+                    ? `تم ${amount(row.settledAmount ?? 0)} · ${row.carried > 0 ? "متبقي" : "زيادة"} ${amount(Math.abs(row.carried))}`
+                    : "تم"
+                : "قيد التجهيز",
             dates.format(row.createdAt),
             row.createdBy?.name || "-",
         ]),

@@ -9,6 +9,7 @@ const config_1 = require("../../config");
 const walletReports_1 = require("../employeeWallets/walletReports");
 const walletBranchLoans_1 = require("../employeeWallets/walletBranchLoans");
 const deletedReportCheck_1 = require("./deletedReportCheck");
+const reportBalances_1 = require("../employeeWallets/reportBalances");
 const walletCompanyLoans_1 = require("../employeeWallets/walletCompanyLoans");
 const client_1 = require("@prisma/client");
 const AppError_1 = require("../../lib/AppError");
@@ -143,15 +144,26 @@ class ReportsService {
         if (!orders || orders.length === 0) {
             throw new AppError_1.AppError("لا يوجد طلبات لعمل الكشف", 400);
         }
-        // A report for the same data was deleted since the last active one: warn the user first
-        // (before any order is changed), when the dashboard asks for it.
-        await (0, deletedReportCheck_1.assertNoDeletedSameReport)({
+        // Reports of this type deleted since the last one was made (client and delivery-agent
+        // reports: in the same branch): warn the user first (before any order is changed) when the
+        // dashboard asks for it, and mark the new report with them.
+        const deletedBefore = await (0, deletedReportCheck_1.findDeletedBefore)({
             companyId: data.loggedInUser.companyID,
-            reportData: data.reportData,
-            orderType: data.ordersFilters.orderType,
-            clientID: data.reportData.type === client_1.ReportType.CLIENT
-                ? orders[0]?.client.id
-                : undefined,
+            type: data.reportData.type,
+            scope: await (0, deletedReportCheck_1.deletedBeforeScope)({
+                type: data.reportData.type,
+                clientID: data.reportData.type === client_1.ReportType.CLIENT
+                    ? orders[0]?.client.id
+                    : undefined,
+                deliveryAgentID: data.reportData.type === client_1.ReportType.DELIVERY_AGENT
+                    ? data.reportData.deliveryAgentID
+                    : undefined,
+            }),
+        });
+        (0, deletedReportCheck_1.assertNoDeletedBefore)({
+            warn: data.reportData.warnDeletedReport,
+            type: data.reportData.type,
+            deleted: deletedBefore,
         });
         // Check if orders are not in another report
         if (data.reportData.type === client_1.ReportType.CLIENT) {
@@ -314,6 +326,41 @@ class ReportsService {
             })
             : { ids: [], loansTotal: 0, creditsTotal: 0 };
         (0, walletCompanyLoans_1.assertCompanyLoansCovered)(openCompanyLoans, reportMetaData.companyNet);
+        // What was left unpaid / unreceived (or paid / received over) when the party's earlier
+        // reports were settled in a wallet: added to this report's due.
+        const carryParty = data.reportData.type === client_1.ReportType.CLIENT &&
+            data.reportData.secondaryType === "DELIVERED" &&
+            clientID
+            ? { type: client_1.ReportType.CLIENT, clientId: clientID }
+            : data.reportData.type === client_1.ReportType.BRANCH
+                ? {
+                    type: client_1.ReportType.BRANCH,
+                    branchId: data.reportData.branchID,
+                    branchReportType: data.ordersFilters.orderType || "forwarded",
+                    forChildBranches: data.reportData.forChilds ?? false,
+                }
+                : data.reportData.type === client_1.ReportType.COMPANY &&
+                    data.reportData.secondaryType === "DELIVERED"
+                    ? { type: client_1.ReportType.COMPANY, partnerCompanyId: data.reportData.companyID }
+                    : data.reportData.type === client_1.ReportType.DELIVERY_AGENT
+                        ? {
+                            type: client_1.ReportType.DELIVERY_AGENT,
+                            deliveryAgentId: data.reportData.deliveryAgentID,
+                        }
+                        : null;
+        const openCarry = await (0, reportBalances_1.getOpenBalances)(data.loggedInUser.companyID, carryParty);
+        (0, reportBalances_1.assertCarryCovered)({
+            carried: openCarry.total,
+            baseDue: data.reportData.type === client_1.ReportType.CLIENT
+                ? reportMetaData.clientNet - openLoans.loansTotal + openLoans.creditsTotal
+                : data.reportData.type === client_1.ReportType.BRANCH
+                    ? reportMetaData.branchNet - openBranchDeductions.total
+                    : data.reportData.type === client_1.ReportType.COMPANY
+                        ? reportMetaData.companyNet -
+                            openCompanyLoans.loansTotal +
+                            openCompanyLoans.creditsTotal
+                        : reportMetaData.companyNet,
+        });
         const report = await reportsRepository.createReport({
             loggedInUser: data.loggedInUser,
             reportData: data.reportData.type === client_1.ReportType.CLIENT
@@ -325,6 +372,7 @@ class ReportsService {
         if (!report) {
             throw new AppError_1.AppError("حدث خطأ اثناء عمل الكشف", 500);
         }
+        await (0, deletedReportCheck_1.markDeletedBefore)(report.id, deletedBefore.ids);
         const { loans: loansDeduction, credits: clientCredits } = await clientLoansRepository.settleLoans(openLoans.ids, report.id);
         const branchDeduction = await (0, walletBranchLoans_1.settleBranchDeductions)(openBranchDeductions.ids, report.id);
         const { loans: companyLoansDeduction, credits: companyCredits } = await (0, walletCompanyLoans_1.settleCompanyLoans)(openCompanyLoans.ids, report.id);
@@ -340,11 +388,12 @@ class ReportsService {
         ]
             .filter(Boolean)
             .join(" و");
+        const carried = await (0, reportBalances_1.takeBalances)(openCarry.ids, report.id);
         const reportData = await reportsRepository.getReport({
             reportID: report.id,
         });
         // What the client actually gets for a delivered client report.
-        const clientDue = (reportData?.clientNet || 0) - loansDeduction + clientCredits;
+        const clientDue = (reportData?.clientNet || 0) - loansDeduction + clientCredits + carried;
         if (data.reportData.type === client_1.ReportType.CLIENT &&
             data.reportData.secondaryType === "DELIVERED") {
             await (0, walletReports_1.recordReportMovement)(reportWallet, {
@@ -352,9 +401,9 @@ class ReportsService {
                 createdByID: reportData?.createdBy.id,
                 data: {
                     type: "WITHDRAW",
-                    for: adjustmentsText
+                    for: `${adjustmentsText
                         ? `سحب كشف عميل رقم ${report.id} (بعد ${adjustmentsText})`
-                        : `سحب كشف عميل رقم ${report.id}`,
+                        : `سحب كشف عميل رقم ${report.id}`}${(0, reportBalances_1.carriedText)(carried)}`,
                     reportID: report.id,
                     branchID: reportData?.clientReport?.branch?.id,
                     // Loans were already paid out (treasury or wallet) when they were given, and
@@ -377,16 +426,17 @@ class ReportsService {
                 createdByID: reportData?.createdBy.id,
                 data: {
                     type: "DEPOSIT",
-                    for: `سحب كشف مندوب رقم ${report.id}`,
+                    for: `سحب كشف مندوب رقم ${report.id}${(0, reportBalances_1.carriedText)(carried)}`,
                     reportID: report.id,
                     branchID: data.loggedInUser.branchId,
-                    paidAmount: reportMetaData?.companyNet || 0,
+                    // What the agent hands over, with what was left from his earlier reports.
+                    paidAmount: (reportMetaData?.companyNet || 0) + carried,
                     deliveryAgentNet: reportData?.deliveryAgentNet || 0,
                     forwardedBranchNet: 0,
                     receivingBranchNet: 0,
                     insideBranchNet: 0,
                     branchNet: reportMetaData?.companyNet,
-                    totalPaidAmount: reportMetaData?.companyNet || 0,
+                    totalPaidAmount: (reportMetaData?.companyNet || 0) + carried,
                     approved: false,
                     clientNet: 0,
                 },
@@ -395,7 +445,7 @@ class ReportsService {
         else if (data.reportData.type === client_1.ReportType.BRANCH) {
             // صادر («received»): the branch remits the collected money to the main branch.
             const branchRemits = data.ordersFilters.orderType === "received";
-            const branchDue = (reportMetaData?.branchNet || 0) - branchDeduction;
+            const branchDue = (reportMetaData?.branchNet || 0) - branchDeduction + carried;
             await (0, walletReports_1.recordReportMovement)(reportWallet, {
                 companyID: reportData?.company.id,
                 createdByID: reportData?.createdBy.id,
@@ -411,7 +461,7 @@ class ReportsService {
                             : "DEPOSIT",
                     for: `سحب كشف ${branchRemits ? `بريد صادر إلي  ${reportData?.branchReport?.branch.name}` : `بريد وارد من  ${reportData?.branchReport?.branch.name}`} رقم ${report.id}${branchDeduction
                         ? ` (بعد خصم ${branchRemits ? "مبالغ مستلمة من الفرع" : "مبالغ مصروفة للفرع"} ${branchDeduction})`
-                        : ""}`,
+                        : ""}${(0, reportBalances_1.carriedText)(carried)}`,
                     reportID: report.id,
                     branchID: reportData?.branchReport?.branch.id,
                     paidAmount: branchDue,
@@ -428,15 +478,18 @@ class ReportsService {
         }
         else if (data.reportData.type === client_1.ReportType.COMPANY) {
             // What the partner company actually gets: its payouts deducted, its receipts added.
-            const companyDue = (reportData?.companyNet || 0) - companyLoansDeduction + companyCredits;
+            const companyDue = (reportData?.companyNet || 0) -
+                companyLoansDeduction +
+                companyCredits +
+                carried;
             await (0, walletReports_1.recordReportMovement)(reportWallet, {
                 companyID: reportData?.company.id,
                 createdByID: reportData?.createdBy.id,
                 data: {
                     type: "WITHDRAW",
-                    for: companyAdjustmentsText
+                    for: `${companyAdjustmentsText
                         ? `سحب كشف شركة رقم ${report.id} (بعد ${companyAdjustmentsText})`
-                        : `سحب كشف شركة رقم ${report.id}`,
+                        : `سحب كشف شركة رقم ${report.id}`}${(0, reportBalances_1.carriedText)(carried)}`,
                     reportID: report.id,
                     branchID: data.loggedInUser.branchId,
                     paidAmount: companyDue,

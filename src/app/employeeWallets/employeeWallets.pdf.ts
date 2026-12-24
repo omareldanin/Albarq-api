@@ -99,7 +99,10 @@ export async function renderWalletTransactionsReport(
                       : `من شركة ${row.companyLoan.partnerCompany.name} · استلام #${row.companyLoan.id}`
                     : transactionTypes[row.type],
       description: row.for,
-      amount: amount(row.paidAmount),
+      // A report paid out / received for another amount: what actually moved.
+      amount: row.reportBalance
+        ? `${amount(row.paidAmount - row.reportBalance.amount)} (من ${amount(row.paidAmount)})`
+        : amount(row.paidAmount),
       targetBranch: row.targetBranch?.name || "-",
       targetClient: row.targetClient?.user.name || "-",
       createdBy: row.createdBy?.name || "-",

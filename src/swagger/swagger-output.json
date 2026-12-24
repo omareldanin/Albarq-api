@@ -7258,6 +7258,74 @@
         }
       }
     },
+    "/api/v1/report-balances/preview": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/v1/report-balances": {
+      "get": {
+        "tags": [
+          "Employee Wallets"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "enum": [
+              "open",
+              "settled",
+              "all"
+            ],
+            "default": "open",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "enum": [
+              "CLIENT",
+              "BRANCH",
+              "COMPANY",
+              "DELIVERY_AGENT",
+              "EMPLOYEE"
+            ],
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/v1/employee-wallets/selectable": {
       "get": {
         "description": "",

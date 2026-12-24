@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.EmployeeClientCommissionRepository = void 0;
 const db_1 = require("../../database/db");
 const walletReports_1 = require("../employeeWallets/walletReports");
+const reportBalances_1 = require("../employeeWallets/reportBalances");
 const AppError_1 = require("../../lib/AppError");
 const client_1 = require("@prisma/client");
 class EmployeeClientCommissionRepository {
@@ -134,6 +135,13 @@ class EmployeeClientCommissionRepository {
             startDate,
             endDate,
         });
+        // What was left unpaid (or paid over) when the employee's earlier reports were paid out
+        // from a wallet: added to this report's commission.
+        const openCarry = await (0, reportBalances_1.getOpenBalances)(loggedInUser.companyID, {
+            type: "EMPLOYEE",
+            employeeId: employeeID,
+        });
+        (0, reportBalances_1.assertCarryCovered)({ baseDue: data.totalCommission || 0, carried: openCarry.total });
         const CONNECT_BATCH_SIZE = 1000;
         const createdReport = await db_1.prisma.$transaction(async (tx) => {
             // Create the report without the large orders.connect list.
@@ -186,15 +194,16 @@ class EmployeeClientCommissionRepository {
         // Preserve the existing withdrawal call after the report transaction commits.
         // This is a separate database operation; see README for its existing failure behavior.
         if (createdReport) {
+            const carried = await (0, reportBalances_1.takeBalances)(openCarry.ids, createdReport.id);
             await (0, walletReports_1.recordReportMovement)(reportWallet, {
                 companyID: loggedInUser.companyID,
                 createdByID: loggedInUser.id,
                 data: {
                     type: "WITHDRAW",
-                    for: `سحب كشف نسب موظف رقم ${createdReport.id}`,
+                    for: `سحب كشف نسب موظف رقم ${createdReport.id}${(0, reportBalances_1.carriedText)(carried)}`,
                     reportID: createdReport.id,
                     branchID: loggedInUser.branchId,
-                    paidAmount: data.totalCommission || 0,
+                    paidAmount: (data.totalCommission || 0) + carried,
                     deliveryAgentNet: data.totalCommission || 0,
                     forwardedBranchNet: 0,
                     receivingBranchNet: 0,

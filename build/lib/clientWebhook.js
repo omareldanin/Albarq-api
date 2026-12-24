@@ -56,7 +56,10 @@ const checkWebhookUrl = async (raw, options = { requireHttps: true }) => {
         return { ok: false, reason: "يجب أن يبدأ رابط الـ Webhook بـ https://" };
     }
     if (url.username || url.password) {
-        return { ok: false, reason: "لا يمكن وضع اسم مستخدم أو كلمة مرور داخل الرابط" };
+        return {
+            ok: false,
+            reason: "لا يمكن وضع اسم مستخدم أو كلمة مرور داخل الرابط",
+        };
     }
     const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
     if (host === "localhost" ||
@@ -115,7 +118,9 @@ const postClientWebhook = async (params) => {
         return {
             ok: false,
             durationMs: Date.now() - started,
-            error: timedOut ? "انتهت المهلة (10 ثوانٍ) دون رد" : "تعذر الاتصال بالرابط",
+            error: timedOut
+                ? "انتهت المهلة (10 ثوانٍ) دون رد"
+                : "تعذر الاتصال بالرابط",
         };
     }
     finally {
@@ -150,6 +155,7 @@ const notifyClientWebhook = async (params) => {
                 ...(note && { note }),
             },
         });
+        console.log(result);
         if (!result.ok) {
             console.error(`[webhook] ${client.webhookUrl} failed for ${receiptNumber}: ${result.status ?? result.error}`);
         }

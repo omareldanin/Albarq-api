@@ -4,6 +4,8 @@ exports.EmployeeWalletsController = void 0;
 const catchAsync_1 = require("../../lib/catchAsync");
 const employeeWallets_dto_1 = require("./employeeWallets.dto");
 const walletCompanyLoans_1 = require("./walletCompanyLoans");
+const reportBalances_1 = require("./reportBalances");
+const db_1 = require("../../database/db");
 const employeeWallets_listPdf_1 = require("./employeeWallets.listPdf");
 const walletBranchLoans_1 = require("./walletBranchLoans");
 const walletClientLoans_1 = require("./walletClientLoans");
@@ -27,6 +29,43 @@ const sendReceipt = (res, pdf, reportId) => {
     res.send(Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf));
 };
 class EmployeeWalletsController {
+    // ---- Balances carried between reports (رصيد مرحّل) ----
+    getReportBalances = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const filters = employeeWallets_dto_1.ReportBalancesListSchema.parse(req.query);
+        const result = await (0, reportBalances_1.listReportBalances)(res.locals.user, filters);
+        res.status(200).json({ status: "success", ...result });
+    });
+    /** The open balance the party's next report will add (report screens). */
+    getReportBalancePreview = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const query = employeeWallets_dto_1.ReportBalancePreviewSchema.parse(req.query);
+        let clientId = query.client_id;
+        if (query.type === "CLIENT" && !clientId && query.store_id) {
+            const store = await db_1.prisma.store.findUnique({
+                where: { id: query.store_id },
+                select: { clientId: true },
+            });
+            clientId = store?.clientId;
+        }
+        const party = {
+            type: query.type,
+            clientId,
+            branchId: query.branch_id,
+            branchReportType: query.order_type ?? "forwarded",
+            forChildBranches: query.for_childs === "true",
+            partnerCompanyId: query.company_id,
+            deliveryAgentId: query.delivery_agent_id,
+            employeeId: query.employee_id,
+        };
+        const hasParty = (query.type === "CLIENT" && clientId) ||
+            (query.type === "BRANCH" && query.branch_id) ||
+            (query.type === "COMPANY" && query.company_id) ||
+            (query.type === "DELIVERY_AGENT" && query.delivery_agent_id) ||
+            (query.type === "EMPLOYEE" && query.employee_id);
+        const data = hasParty
+            ? await (0, reportBalances_1.previewOpenBalance)(res.locals.user, party)
+            : { total: 0, count: 0 };
+        res.status(200).json({ status: "success", data });
+    });
     // ---- Payouts to / receipts from partner companies (treasury page) ----
     getTreasuryCompanyLoans = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const filters = employeeWallets_dto_1.CompanyLoansTreasuryListSchema.parse(req.query);
@@ -269,7 +308,8 @@ class EmployeeWalletsController {
     });
     settleOwnReport = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const { walletID, transactionID } = employeeWallets_dto_1.WalletReportParamsSchema.parse(req.params);
-        const data = await repository.settleReportMovement(res.locals.user, walletID, transactionID);
+        const { amount } = employeeWallets_dto_1.WalletReportSettleSchema.parse(req.body ?? {});
+        const data = await repository.settleReportMovement(res.locals.user, walletID, transactionID, amount);
         res.status(200).json({ status: "success", data });
     });
     reportReceipt = (personal) => (0, catchAsync_1.catchAsync)(async (req, res) => {

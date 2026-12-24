@@ -70,6 +70,12 @@
                 <span>+ {{currency reportData.companyCredits}}</span>
               </div>
             {{/if}}
+            {{#if reportData.carriedBalance}}
+              <div class="rh-due-row">
+                <span>رصيد سابق من كشوفات سابقة</span>
+                <span>{{reportData.carriedBalanceText}}</span>
+              </div>
+            {{/if}}
             <div class="rh-due-row rh-due-final">
               <span>الصافي المستحق</span>
               <span>{{currency reportData.companyDue}}</span>
@@ -139,6 +145,12 @@
               <tr>
                 <td colspan="9" style="font-weight: bold">مبالغ مستلمة من الشركة :
                   + {{currency reportData.companyCredits}}</td>
+              </tr>
+            {{/if}}
+            {{#if reportData.carriedBalance}}
+              <tr>
+                <td colspan="9" style="font-weight: bold">رصيد سابق من كشوفات سابقة :
+                  {{reportData.carriedBalanceText}}</td>
               </tr>
             {{/if}}
             <tr>

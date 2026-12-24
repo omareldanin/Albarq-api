@@ -46,6 +46,8 @@ exports.reportSelect = {
     branchDeduction: true,
     companyLoansDeduction: true,
     companyCredits: true,
+    deletedBeforeIds: true,
+    carriedBalance: true,
     deliveryAgentNet: true,
     branchNet: true,
     companyNet: true,
@@ -263,6 +265,8 @@ exports.AllreportSelect = {
     branchDeduction: true,
     companyLoansDeduction: true,
     companyCredits: true,
+    deletedBeforeIds: true,
+    carriedBalance: true,
     deliveryAgentNet: true,
     branchNet: true,
     companyNet: true,
@@ -422,18 +426,35 @@ const reportReform = (report) => {
     }
     const reportData = {
         ...report,
-        // Loans deducted, amounts received from the client added back.
-        clientDue: report.clientNet - report.loansDeduction + report.clientCredits,
+        // Loans deducted, amounts received from the client added back, and what was left from its
+        // earlier reports (carriedBalance, added to every type's due).
+        clientDue: report.clientNet -
+            report.loansDeduction +
+            report.clientCredits +
+            report.carriedBalance,
         // The report PDF shows the deduction/addition rows only when there are any.
-        hasDueAdjustments: report.loansDeduction > 0 || report.clientCredits > 0,
+        hasDueAdjustments: report.loansDeduction > 0 ||
+            report.clientCredits > 0 ||
+            report.carriedBalance !== 0,
         // Branch reports: wallet receipts (صادر) or payouts (وارد) made before the report.
-        branchDue: report.branchNet - report.branchDeduction,
+        branchDue: report.branchNet - report.branchDeduction + report.carriedBalance,
+        hasBranchAdjustments: report.branchDeduction > 0 || report.carriedBalance !== 0,
+        // Delivery-agent reports: what the agent hands over; employee reports: what is paid.
+        agentDue: report.companyNet + report.carriedBalance,
+        employeeDue: report.deliveryAgentNet + report.carriedBalance,
+        // «+ 10,000» left unpaid / unreceived, «- 5,000» paid / received over.
+        carriedBalanceText: `${report.carriedBalance > 0 ? "+" : "-"} ${Math.abs(report.carriedBalance).toLocaleString("en-US")}`,
         branchDeductionLabel: report.branchReport?.type === "received"
             ? "مبالغ مستلمة من الفرع مسبقاً"
             : "مبالغ مصروفة للفرع مسبقاً",
         // Delivered company reports: our payouts to the partner deducted, its receipts added.
-        companyDue: report.companyNet - report.companyLoansDeduction + report.companyCredits,
-        hasCompanyAdjustments: report.companyLoansDeduction > 0 || report.companyCredits > 0,
+        companyDue: report.companyNet -
+            report.companyLoansDeduction +
+            report.companyCredits +
+            report.carriedBalance,
+        hasCompanyAdjustments: report.companyLoansDeduction > 0 ||
+            report.companyCredits > 0 ||
+            report.carriedBalance !== 0,
         createdBy: report.createdBy.user,
         insideOrdersCount: 0,
         total: 0,
@@ -517,18 +538,35 @@ const AllreportReform = (report) => {
     }
     const reportData = {
         ...report,
-        // Loans deducted, amounts received from the client added back.
-        clientDue: report.clientNet - report.loansDeduction + report.clientCredits,
+        // Loans deducted, amounts received from the client added back, and what was left from its
+        // earlier reports (carriedBalance, added to every type's due).
+        clientDue: report.clientNet -
+            report.loansDeduction +
+            report.clientCredits +
+            report.carriedBalance,
         // The report PDF shows the deduction/addition rows only when there are any.
-        hasDueAdjustments: report.loansDeduction > 0 || report.clientCredits > 0,
+        hasDueAdjustments: report.loansDeduction > 0 ||
+            report.clientCredits > 0 ||
+            report.carriedBalance !== 0,
         // Branch reports: wallet receipts (صادر) or payouts (وارد) made before the report.
-        branchDue: report.branchNet - report.branchDeduction,
+        branchDue: report.branchNet - report.branchDeduction + report.carriedBalance,
+        hasBranchAdjustments: report.branchDeduction > 0 || report.carriedBalance !== 0,
+        // Delivery-agent reports: what the agent hands over; employee reports: what is paid.
+        agentDue: report.companyNet + report.carriedBalance,
+        employeeDue: report.deliveryAgentNet + report.carriedBalance,
+        // «+ 10,000» left unpaid / unreceived, «- 5,000» paid / received over.
+        carriedBalanceText: `${report.carriedBalance > 0 ? "+" : "-"} ${Math.abs(report.carriedBalance).toLocaleString("en-US")}`,
         branchDeductionLabel: report.branchReport?.type === "received"
             ? "مبالغ مستلمة من الفرع مسبقاً"
             : "مبالغ مصروفة للفرع مسبقاً",
         // Delivered company reports: our payouts to the partner deducted, its receipts added.
-        companyDue: report.companyNet - report.companyLoansDeduction + report.companyCredits,
-        hasCompanyAdjustments: report.companyLoansDeduction > 0 || report.companyCredits > 0,
+        companyDue: report.companyNet -
+            report.companyLoansDeduction +
+            report.companyCredits +
+            report.carriedBalance,
+        hasCompanyAdjustments: report.companyLoansDeduction > 0 ||
+            report.companyCredits > 0 ||
+            report.carriedBalance !== 0,
         createdBy: report.createdBy.user,
         insideOrdersCount: 0,
         total: 0,
