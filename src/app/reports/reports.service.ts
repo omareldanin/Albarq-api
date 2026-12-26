@@ -47,6 +47,7 @@ import {OrdersRepository} from "../orders/orders.repository";
 import {generateReport} from "./helpers/generateReport";
 import {generateReportReceiptPDF} from "./helpers/generateReportReceipt";
 import {generateReportsReport} from "./helpers/generateReportsReport";
+import {generateAgentReportsSummary} from "./helpers/generateAgentReportsSummary";
 import type {
   ReportCreateOrdersFiltersType,
   ReportCreateType,
@@ -1219,11 +1220,32 @@ export class ReportsService {
       reports = await reportsRepository.getReportsByIDs({
         reportsIDs: data.reportsData.reportsIDs,
       });
+      // Only the user's own company's reports (the ids come from the request).
+      if (data.loggedInUser.companyID) {
+        reports = reports.filter(
+          (report) => report?.company?.id === data.loggedInUser.companyID,
+        );
+      }
       reportsIDs = data.reportsData.reportsIDs;
     }
 
     if (!reports || reports.length === 0) {
       throw new AppError("لا يوجد كشوفات لعمل التقرير", 400);
+    }
+
+    // Delivery-agent reports settled together: one summary page (report, agent, amount, time).
+    if (data.reportsData.type === "DELIVERY_AGENT") {
+      const agentReports = reports.filter(
+        (report): report is NonNullable<typeof report> =>
+          !!report && report.type === "DELIVERY_AGENT" && !report.deleted,
+      );
+      if (agentReports.length === 0) {
+        throw new AppError("لا يوجد كشوفات مناديب لعمل التقرير", 400);
+      }
+      return generateAgentReportsSummary({
+        reports: agentReports,
+        createdBy: data.loggedInUser.name,
+      });
     }
 
     // if (data.reportsData.type === "CLIENT") {

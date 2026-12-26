@@ -1,0 +1,71 @@
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>تقرير المعاملات المحاسبية</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+      * { box-sizing: border-box; }
+      body { font-family: "Cairo", sans-serif; color: #111; margin: 0; padding: 8px 14px; }
+      .top { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+      .top img { max-height: 48px; max-width: 160px; object-fit: contain; }
+      .company { font-size: 13px; font-weight: 700; }
+      h1 { text-align: center; font-size: 24px; font-weight: 800; margin: 6px 0 2px; }
+      .period { text-align: center; font-size: 16px; font-weight: 600; margin: 0 0 14px; }
+      .period bdi { font-weight: 700; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { border: 1.5px solid #333; padding: 6px 8px; text-align: center; }
+      thead th { background: #d9d9d9; font-weight: 700; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+      td.num { direction: ltr; white-space: nowrap; font-weight: 600; }
+      td.name { text-align: right; }
+      tfoot td { background: #d9d9d9; font-weight: 800; font-size: 15px; }
+      .meta { display: flex; justify-content: space-between; font-size: 12px; margin-top: 8px; color: #333; }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <div class="company">{{companyName}}</div>
+      {{#if logo}}<img src="{{logo}}" alt="" />{{/if}}
+    </div>
+
+    <h1>تقرير المعاملات المحاسبية</h1>
+    <p class="period">الفترة من <bdi dir="ltr">{{periodFrom}}</bdi> إلى <bdi dir="ltr">{{periodTo}}</bdi></p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 5%;">#</th>
+          <th style="width: 13%;">رقم الكشف</th>
+          <th style="width: 17%;">نوع العملية</th>
+          <th>المندوب</th>
+          <th style="width: 20%;">المبلغ بالدينار العراقي</th>
+          <th style="width: 22%;">التاريخ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each rows}}
+          <tr>
+            <td>{{index}}</td>
+            <td class="num">{{id}}</td>
+            <td>{{type}}</td>
+            <td class="name">{{name}}</td>
+            <td class="num">IQD {{amount}}</td>
+            <td class="num">{{date}}</td>
+          </tr>
+        {{/each}}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4">إجمالي المبالغ ({{count}} كشف)</td>
+          <td class="num" colspan="2">IQD {{total}}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="meta">
+      <span>تاريخ الإنشاء: <bdi dir="ltr">{{createdAt}}</bdi></span>
+      {{#if createdBy}}<span>بواسطة: {{createdBy}}</span>{{/if}}
+    </div>
+  </body>
+</html>
