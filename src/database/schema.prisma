@@ -617,6 +617,8 @@ model Order {
   // and the branch's orders not in a delivery-agent report (فلوس مع المناديب).
   @@index([hasDeliveredClientReport, status, deleted, confirmed, clientId], map: "Order_open_client_report_idx")
   @@index([branchId, deliveryAgentReportId, status, deleted], map: "Order_branch_agent_report_idx")
+  // Company-wide totals of the orders page, read from the index alone (see the migration).
+  @@index([companyId, deleted, confirmed, totalCost, paidAmount, clientNet, deliveryAgentNet, companyNet, deliveryCost], map: "Order_company_totals_idx")
 }
 
 model Chat {

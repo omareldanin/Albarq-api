@@ -39,10 +39,10 @@ import {io} from "../../server";
 import {MessagesController} from "../messages/messages.controller";
 import crypto from "crypto";
 import {redis} from "../../lib/redis";
-import {calculatePagesCount} from "../../lib/pagination";
+import {calculatePagesCount, calculateSkip} from "../../lib/pagination";
 import {reportsOrderReform, reportsOrderSelect} from "./reportsOrders.response";
 import pLimit from "p-limit";
-import {createOrderWhereRewriter} from "./helpers/fastOrderWhere";
+import {createOrderWhereRewriter, splitCompanyOr} from "./helpers/fastOrderWhere";
 
 const messageController = new MessagesController();
 
@@ -2036,8 +2036,63 @@ export class OrdersRepository {
       };
     }
 
-    const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
-      prisma.order.findManyPaginated(
+    // Company-wide lists ("the company's orders OR orders forwarded from it"): each part on
+    // its own index (see splitCompanyOr), instead of reading and sorting every order.
+    const companyParts = splitCompanyOr(fastWhere);
+    const listTake =
+      calculateSkip(data.filters.page, data.filters.size) + data.filters.size;
+    const totalsOf = (totalsWhere: Prisma.OrderWhereInput) =>
+      prisma.order.aggregate({
+        where: totalsWhere,
+        _count: {
+          id: true,
+        },
+        _sum: {
+          totalCost: true,
+          paidAmount: true,
+          clientNet: true,
+          deliveryAgentNet: true,
+          companyNet: true,
+          deliveryCost: true,
+        },
+      });
+    type Totals = Awaited<ReturnType<typeof totalsOf>>;
+    const addTotals = (a: Totals, b: Totals): Totals => {
+      const add = (x: number | null, y: number | null) =>
+        x === null && y === null ? null : (x ?? 0) + (y ?? 0);
+      return {
+        ...a,
+        _count: {id: a._count.id + b._count.id},
+        _sum: {
+          totalCost: add(a._sum.totalCost, b._sum.totalCost),
+          paidAmount: add(a._sum.paidAmount, b._sum.paidAmount),
+          clientNet: add(a._sum.clientNet, b._sum.clientNet),
+          deliveryAgentNet: add(a._sum.deliveryAgentNet, b._sum.deliveryAgentNet),
+          companyNet: add(a._sum.companyNet, b._sum.companyNet),
+          deliveryCost: add(a._sum.deliveryCost, b._sum.deliveryCost),
+        },
+      };
+    };
+    const pageOf = async () => {
+      if (companyParts && listTake <= 1000) {
+        // Newest of each part up to this page, merged newest first; a part's newest are
+        // always among the newest of both.
+        const [mine, forwarded] = await Promise.all(
+          companyParts.map((partWhere) =>
+            prisma.order.findMany({
+              where: partWhere,
+              orderBy: {createdAt: "desc"},
+              take: listTake,
+              select: orderSelect,
+            }),
+          ),
+        );
+        const merged = [...mine, ...forwarded].sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+        );
+        return {data: merged.slice(listTake - data.filters.size, listTake)};
+      }
+      return prisma.order.findManyPaginated(
         {
           where: {
             ...fastWhere,
@@ -2051,21 +2106,14 @@ export class OrdersRepository {
           page: data.filters.page,
           size: data.filters.size,
         },
-      ),
-      prisma.order.aggregate({
-        where: fastWhere,
-        _count: {
-          id: true,
-        },
-        _sum: {
-          totalCost: true,
-          paidAmount: true,
-          clientNet: true,
-          deliveryAgentNet: true,
-          companyNet: true,
-          deliveryCost: true,
-        },
-      }),
+      );
+    };
+
+    const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
+      pageOf(),
+      companyParts
+        ? Promise.all(companyParts.map(totalsOf)).then(([a, b]) => addTotals(a, b))
+        : totalsOf(fastWhere),
     ]);
 
     const ordersReformed = paginatedOrders.data.map(orderReform);

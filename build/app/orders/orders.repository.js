@@ -1724,8 +1724,53 @@ class OrdersRepository {
                 pagesCount: paginatedOrders.pagesCount,
             };
         }
-        const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
-            db_1.prisma.order.findManyPaginated({
+        // Company-wide lists ("the company's orders OR orders forwarded from it"): each part on
+        // its own index (see splitCompanyOr), instead of reading and sorting every order.
+        const companyParts = (0, fastOrderWhere_1.splitCompanyOr)(fastWhere);
+        const listTake = (0, pagination_1.calculateSkip)(data.filters.page, data.filters.size) + data.filters.size;
+        const totalsOf = (totalsWhere) => db_1.prisma.order.aggregate({
+            where: totalsWhere,
+            _count: {
+                id: true,
+            },
+            _sum: {
+                totalCost: true,
+                paidAmount: true,
+                clientNet: true,
+                deliveryAgentNet: true,
+                companyNet: true,
+                deliveryCost: true,
+            },
+        });
+        const addTotals = (a, b) => {
+            const add = (x, y) => x === null && y === null ? null : (x ?? 0) + (y ?? 0);
+            return {
+                ...a,
+                _count: { id: a._count.id + b._count.id },
+                _sum: {
+                    totalCost: add(a._sum.totalCost, b._sum.totalCost),
+                    paidAmount: add(a._sum.paidAmount, b._sum.paidAmount),
+                    clientNet: add(a._sum.clientNet, b._sum.clientNet),
+                    deliveryAgentNet: add(a._sum.deliveryAgentNet, b._sum.deliveryAgentNet),
+                    companyNet: add(a._sum.companyNet, b._sum.companyNet),
+                    deliveryCost: add(a._sum.deliveryCost, b._sum.deliveryCost),
+                },
+            };
+        };
+        const pageOf = async () => {
+            if (companyParts && listTake <= 1000) {
+                // Newest of each part up to this page, merged newest first; a part's newest are
+                // always among the newest of both.
+                const [mine, forwarded] = await Promise.all(companyParts.map((partWhere) => db_1.prisma.order.findMany({
+                    where: partWhere,
+                    orderBy: { createdAt: "desc" },
+                    take: listTake,
+                    select: orders_responses_1.orderSelect,
+                })));
+                const merged = [...mine, ...forwarded].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+                return { data: merged.slice(listTake - data.filters.size, listTake) };
+            }
+            return db_1.prisma.order.findManyPaginated({
                 where: {
                     ...fastWhere,
                 },
@@ -1736,21 +1781,13 @@ class OrdersRepository {
             }, {
                 page: data.filters.page,
                 size: data.filters.size,
-            }),
-            db_1.prisma.order.aggregate({
-                where: fastWhere,
-                _count: {
-                    id: true,
-                },
-                _sum: {
-                    totalCost: true,
-                    paidAmount: true,
-                    clientNet: true,
-                    deliveryAgentNet: true,
-                    companyNet: true,
-                    deliveryCost: true,
-                },
-            }),
+            });
+        };
+        const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
+            pageOf(),
+            companyParts
+                ? Promise.all(companyParts.map(totalsOf)).then(([a, b]) => addTotals(a, b))
+                : totalsOf(fastWhere),
         ]);
         const ordersReformed = paginatedOrders.data.map(orders_responses_1.orderReform);
         const ordersMetaDataReformed = {

@@ -155,3 +155,46 @@ export const createOrderWhereRewriter = (lookups: OrderWhereLookups = dbLookups)
 
 /** Rewrites one filter (see the file comment). */
 export const fastOrderWhere = (where: Where) => createOrderWhereRewriter()(where);
+
+/** `{OR: [{companyId: X}, {forwardedFromId: Y}]}` → [X, Y]; anything else → null. */
+const companyOrPair = (item: unknown): [number, number] | null => {
+  if (!isPlainObject(item) || definedKeys(item).join() !== "OR") return null;
+  const or = item.OR;
+  if (!Array.isArray(or) || or.length !== 2) return null;
+  const [mine, forwarded] = or;
+  if (!isPlainObject(mine) || !isPlainObject(forwarded)) return null;
+  if (definedKeys(mine).join() !== "companyId" || definedKeys(forwarded).join() !== "forwardedFromId") {
+    return null;
+  }
+  if (typeof mine.companyId !== "number" || typeof forwarded.forwardedFromId !== "number") return null;
+  return [mine.companyId, forwarded.forwardedFromId];
+};
+
+/**
+ * "The company's orders OR orders forwarded from it" can't use an index, so Postgres reads
+ * every order of the company (millions) to sort or sum them. This splits such a filter in two
+ * parts with no order in both:
+ *   A: the rest AND companyId = X
+ *   B: the rest AND forwardedFromId = Y AND companyId <> X
+ * Each part uses its own index; A ∪ B is exactly the original filter. Only a condition reached
+ * through AND from the top is split (so it applies to the whole filter). Null when there is none.
+ */
+export const splitCompanyOr = (where: Where): [Where, Where] | null => {
+  const visit = (node: unknown): [Where, Where] | null => {
+    if (!isPlainObject(node) || node.AND === undefined) return null;
+    const list: unknown[] = Array.isArray(node.AND) ? node.AND : [node.AND];
+    for (let index = 0; index < list.length; index++) {
+      const replace = (part: unknown) =>
+        ({...node, AND: list.map((item, at) => (at === index ? part : item))}) as Where;
+      const pair = companyOrPair(list[index]);
+      if (pair) {
+        const [companyId, forwardedFromId] = pair;
+        return [replace({companyId}), replace({forwardedFromId, companyId: {not: companyId}})];
+      }
+      const inner = visit(list[index]);
+      if (inner) return [replace(inner[0]), replace(inner[1])];
+    }
+    return null;
+  };
+  return visit(where);
+};

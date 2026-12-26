@@ -26,6 +26,9 @@ export const generatePDF = async (
       format: options.format ?? "A4",
       landscape: options.landscape,
       printBackground: true,
+      // Untagged: same pages, but Chrome skips building the accessibility tree (on by
+      // default in Puppeteer 22): about twice as fast and a file about 3x smaller.
+      tagged: false,
       margin: {
         top: "20px",
         right: "20px",
