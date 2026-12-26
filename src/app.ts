@@ -24,6 +24,23 @@ const app = express();
 // for 2 hours (the most browsers allow) instead of asking again every few seconds.
 const corsOptions = {maxAge: 7200};
 
+// How long the server itself took, in the browser's Network → Timing tab (Server-Timing).
+// The rest of "Waiting" is the network: compare a request from Iraq with one from Egypt.
+app.use((_req, res, next) => {
+  const start = process.hrtime.bigint();
+  const writeHead = res.writeHead.bind(res);
+  // biome-ignore lint/suspicious/noExplicitAny: writeHead has several overloads.
+  res.writeHead = ((...args: any[]) => {
+    if (!res.headersSent) {
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      res.setHeader("Server-Timing", `app;desc="server";dur=${ms.toFixed(1)}`);
+      res.setHeader("Timing-Allow-Origin", "*");
+    }
+    return (writeHead as (...a: unknown[]) => typeof res)(...args);
+  }) as typeof res.writeHead;
+  next();
+});
+
 app.options("*", cors(corsOptions)); // include before other routes
 
 app.use(cors(corsOptions));

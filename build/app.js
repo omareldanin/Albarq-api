@@ -26,6 +26,22 @@ const app = (0, express_1.default)();
 // before each API call: one more round trip, slow from Iraq. maxAge lets it reuse the answer
 // for 2 hours (the most browsers allow) instead of asking again every few seconds.
 const corsOptions = { maxAge: 7200 };
+// How long the server itself took, in the browser's Network → Timing tab (Server-Timing).
+// The rest of "Waiting" is the network: compare a request from Iraq with one from Egypt.
+app.use((_req, res, next) => {
+    const start = process.hrtime.bigint();
+    const writeHead = res.writeHead.bind(res);
+    // biome-ignore lint/suspicious/noExplicitAny: writeHead has several overloads.
+    res.writeHead = ((...args) => {
+        if (!res.headersSent) {
+            const ms = Number(process.hrtime.bigint() - start) / 1e6;
+            res.setHeader("Server-Timing", `app;desc="server";dur=${ms.toFixed(1)}`);
+            res.setHeader("Timing-Allow-Origin", "*");
+        }
+        return writeHead(...args);
+    });
+    next();
+});
 app.options("*", (0, cors_1.default)(corsOptions)); // include before other routes
 app.use((0, cors_1.default)(corsOptions));
 const swaggerOptionsV1 = {
