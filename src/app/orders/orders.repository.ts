@@ -2109,11 +2109,35 @@ export class OrdersRepository {
       );
     };
 
+    // The totals (count and sums of every matching order) are kept for 1 minute: for a whole
+    // company they add up millions of orders. Same filter → same key; the list stays live.
+    const totalsKey = `orders:totals:c:${data.loggedInUser?.companyID ?? 0}:${crypto
+      .createHash("sha1")
+      .update(JSON.stringify(where))
+      .digest("hex")}`;
+    const totals = async (): Promise<Totals> => {
+      // Never wait long on Redis: without it the totals are just computed.
+      const cached = await Promise.race([
+        redis.get(totalsKey).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 300)),
+      ]);
+      if (cached) {
+        try {
+          return JSON.parse(cached) as Totals;
+        } catch {
+          // Computed below.
+        }
+      }
+      const computed = companyParts
+        ? await Promise.all(companyParts.map(totalsOf)).then(([a, b]) => addTotals(a, b))
+        : await totalsOf(fastWhere);
+      redis.set(totalsKey, JSON.stringify(computed), "EX", 60).catch(() => {});
+      return computed;
+    };
+
     const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
       pageOf(),
-      companyParts
-        ? Promise.all(companyParts.map(totalsOf)).then(([a, b]) => addTotals(a, b))
-        : totalsOf(fastWhere),
+      totals(),
     ]);
 
     const ordersReformed = paginatedOrders.data.map(orderReform);

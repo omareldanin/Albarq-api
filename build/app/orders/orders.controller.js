@@ -235,13 +235,14 @@ class OrdersController {
     getAllOrders = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const loggedInUser = res.locals.user;
         const filters = orders_dto_1.OrdersFiltersSchema.parse(ordersFiltersInput(req.query));
-        const { orders, ordersMetaData, page, pagesCount, where } = await ordersService.getAllOrders({
+        const { orders, ordersMetaData, page, pagesCount } = await ordersService.getAllOrders({
             loggedInUser: loggedInUser,
             filters: filters,
         });
+        // The query filter (`where`) is not sent: it showed the server's internal scoping rules
+        // and ids to every user, and no screen uses it.
         res.status(200).json({
             status: "success",
-            where,
             page: page,
             pagesCount: pagesCount,
             data: {

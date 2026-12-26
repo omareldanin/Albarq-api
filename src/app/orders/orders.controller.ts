@@ -263,15 +263,16 @@ export class OrdersController {
 
     const filters = OrdersFiltersSchema.parse(ordersFiltersInput(req.query));
 
-    const {orders, ordersMetaData, page, pagesCount, where} =
+    const {orders, ordersMetaData, page, pagesCount} =
       await ordersService.getAllOrders({
         loggedInUser: loggedInUser,
         filters: filters,
       });
 
+    // The query filter (`where`) is not sent: it showed the server's internal scoping rules
+    // and ids to every user, and no screen uses it.
     res.status(200).json({
       status: "success",
-      where,
       page: page,
       pagesCount: pagesCount,
       data: {
