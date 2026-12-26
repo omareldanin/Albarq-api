@@ -22,7 +22,7 @@ const orders_repository_1 = require("../orders/orders.repository");
 const generateReport_1 = require("./helpers/generateReport");
 const generateReportReceipt_1 = require("./helpers/generateReportReceipt");
 const generateReportsReport_1 = require("./helpers/generateReportsReport");
-const generateAgentReportsSummary_1 = require("./helpers/generateAgentReportsSummary");
+const generateReportsSummary_1 = require("./helpers/generateReportsSummary");
 const reports_repository_1 = require("./reports.repository");
 const db_1 = require("../../database/db");
 const axios_1 = __importDefault(require("axios"));
@@ -956,14 +956,18 @@ class ReportsService {
         if (!reports || reports.length === 0) {
             throw new AppError_1.AppError("لا يوجد كشوفات لعمل التقرير", 400);
         }
-        // Delivery-agent reports settled together: one summary page (report, agent, amount, time).
-        if (data.reportsData.type === "DELIVERY_AGENT") {
-            const agentReports = reports.filter((report) => !!report && report.type === "DELIVERY_AGENT" && !report.deleted);
-            if (agentReports.length === 0) {
-                throw new AppError_1.AppError("لا يوجد كشوفات مناديب لعمل التقرير", 400);
+        // Reports settled together (bulk runs): one summary page (report, party, amount, time).
+        // Delivery-agent reports have no other report of reports, so they always get it.
+        const summaryType = data.reportsData.type;
+        if ((data.reportsData.summary || summaryType === "DELIVERY_AGENT") &&
+            (0, generateReportsSummary_1.isSummaryReportType)(summaryType)) {
+            const typeReports = reports.filter((report) => !!report && report.type === summaryType && !report.deleted);
+            if (typeReports.length === 0) {
+                throw new AppError_1.AppError("لا يوجد كشوفات لعمل التقرير", 400);
             }
-            return (0, generateAgentReportsSummary_1.generateAgentReportsSummary)({
-                reports: agentReports,
+            return (0, generateReportsSummary_1.generateReportsSummary)({
+                type: summaryType,
+                reports: typeReports,
                 createdBy: data.loggedInUser.name,
             });
         }

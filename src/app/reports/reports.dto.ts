@@ -362,6 +362,8 @@ export const ReportsMergedPDFSchema = z.object({
 export const ReportsReportPDFCreateSchema = z.object({
   reportsIDs: z.array(z.coerce.number()).min(1).or(z.literal("*")),
   type: z.nativeEnum(ReportType),
+  /** One summary page (report, party, amount, time, total) instead of the type's usual report. */
+  summary: z.boolean().optional(),
 });
 
 export type ReportsReportPDFCreateType = z.infer<

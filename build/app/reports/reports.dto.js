@@ -292,5 +292,7 @@ exports.ReportsMergedPDFSchema = zod_1.z.object({
 exports.ReportsReportPDFCreateSchema = zod_1.z.object({
     reportsIDs: zod_1.z.array(zod_1.z.coerce.number()).min(1).or(zod_1.z.literal("*")),
     type: zod_1.z.nativeEnum(client_1.ReportType),
+    /** One summary page (report, party, amount, time, total) instead of the type's usual report. */
+    summary: zod_1.z.boolean().optional(),
 });
 //# sourceMappingURL=reports.dto.js.map

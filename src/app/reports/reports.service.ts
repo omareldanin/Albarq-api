@@ -47,7 +47,10 @@ import {OrdersRepository} from "../orders/orders.repository";
 import {generateReport} from "./helpers/generateReport";
 import {generateReportReceiptPDF} from "./helpers/generateReportReceipt";
 import {generateReportsReport} from "./helpers/generateReportsReport";
-import {generateAgentReportsSummary} from "./helpers/generateAgentReportsSummary";
+import {
+  generateReportsSummary,
+  isSummaryReportType,
+} from "./helpers/generateReportsSummary";
 import type {
   ReportCreateOrdersFiltersType,
   ReportCreateType,
@@ -1233,17 +1236,23 @@ export class ReportsService {
       throw new AppError("لا يوجد كشوفات لعمل التقرير", 400);
     }
 
-    // Delivery-agent reports settled together: one summary page (report, agent, amount, time).
-    if (data.reportsData.type === "DELIVERY_AGENT") {
-      const agentReports = reports.filter(
+    // Reports settled together (bulk runs): one summary page (report, party, amount, time).
+    // Delivery-agent reports have no other report of reports, so they always get it.
+    const summaryType = data.reportsData.type;
+    if (
+      (data.reportsData.summary || summaryType === "DELIVERY_AGENT") &&
+      isSummaryReportType(summaryType)
+    ) {
+      const typeReports = reports.filter(
         (report): report is NonNullable<typeof report> =>
-          !!report && report.type === "DELIVERY_AGENT" && !report.deleted,
+          !!report && report.type === summaryType && !report.deleted,
       );
-      if (agentReports.length === 0) {
-        throw new AppError("لا يوجد كشوفات مناديب لعمل التقرير", 400);
+      if (typeReports.length === 0) {
+        throw new AppError("لا يوجد كشوفات لعمل التقرير", 400);
       }
-      return generateAgentReportsSummary({
-        reports: agentReports,
+      return generateReportsSummary({
+        type: summaryType,
+        reports: typeReports,
         createdBy: data.loggedInUser.name,
       });
     }
