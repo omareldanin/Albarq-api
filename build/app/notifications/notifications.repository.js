@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.NotificationsRepository = void 0;
 const db_1 = require("../../database/db");
+const pagination_1 = require("../../lib/pagination");
 const notifications_responses_1 = require("./notifications.responses");
 class NotificationsRepository {
     async createNotification(data) {
@@ -28,29 +29,23 @@ class NotificationsRepository {
         return (0, notifications_responses_1.notificationReform)(createdNotification);
     }
     async getAllNotificationsPaginated(userID, page, size, seen) {
-        const paginatedNotifications = await db_1.prisma.notification.findManyPaginated({
-            where: {
-                userId: userID,
-                seen: seen ? undefined : false,
-            },
-            orderBy: {
-                id: "desc",
-            },
-            select: notifications_responses_1.notificationSelect,
-        }, {
-            page: page,
-            size: size,
-            withCount: true,
-        });
-        const unSeenCount = await db_1.prisma.notification.count({
-            where: {
-                seen: false,
-                userId: userID,
-            },
-        });
+        const where = { userId: userID, seen: seen ? undefined : false };
+        // All at once. When only unseen notifications are listed, their count is the unseen
+        // count, so it is counted once instead of twice (this endpoint is called very often).
+        const [notifications, allCount, unSeenCount] = await Promise.all([
+            db_1.prisma.notification.findMany({
+                where,
+                orderBy: { id: "desc" },
+                select: notifications_responses_1.notificationSelect,
+                skip: (0, pagination_1.calculateSkip)(page, size),
+                take: size,
+            }),
+            seen ? db_1.prisma.notification.count({ where }) : Promise.resolve(null),
+            db_1.prisma.notification.count({ where: { seen: false, userId: userID } }),
+        ]);
         return {
-            notifications: paginatedNotifications.data.map(notifications_responses_1.notificationReform),
-            pagesCount: paginatedNotifications.pagesCount,
+            notifications: notifications.map(notifications_responses_1.notificationReform),
+            pagesCount: (0, pagination_1.calculatePagesCount)(allCount ?? unSeenCount, size),
             unSeenCount: unSeenCount,
         };
     }

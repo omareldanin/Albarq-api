@@ -1,4 +1,5 @@
 import {prisma} from "../../database/db";
+import {calculatePagesCount, calculateSkip} from "../../lib/pagination";
 import type {
   NotificationCreateType,
   NotificationUpdateType,
@@ -40,34 +41,24 @@ export class NotificationsRepository {
     size: number,
     seen: boolean,
   ) {
-    const paginatedNotifications = await prisma.notification.findManyPaginated(
-      {
-        where: {
-          userId: userID,
-          seen: seen ? undefined : false,
-        },
-        orderBy: {
-          id: "desc",
-        },
+    const where = {userId: userID, seen: seen ? undefined : false};
+    // All at once. When only unseen notifications are listed, their count is the unseen
+    // count, so it is counted once instead of twice (this endpoint is called very often).
+    const [notifications, allCount, unSeenCount] = await Promise.all([
+      prisma.notification.findMany({
+        where,
+        orderBy: {id: "desc"},
         select: notificationSelect,
-      },
-      {
-        page: page,
-        size: size,
-        withCount: true,
-      },
-    );
-
-    const unSeenCount = await prisma.notification.count({
-      where: {
-        seen: false,
-        userId: userID,
-      },
-    });
+        skip: calculateSkip(page, size),
+        take: size,
+      }),
+      seen ? prisma.notification.count({where}) : Promise.resolve(null),
+      prisma.notification.count({where: {seen: false, userId: userID}}),
+    ]);
 
     return {
-      notifications: paginatedNotifications.data.map(notificationReform),
-      pagesCount: paginatedNotifications.pagesCount,
+      notifications: notifications.map(notificationReform),
+      pagesCount: calculatePagesCount(allCount ?? unSeenCount, size),
       unSeenCount: unSeenCount,
     };
   }

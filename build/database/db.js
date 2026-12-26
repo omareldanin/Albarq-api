@@ -100,17 +100,21 @@ exports.prisma = prismaX
                     take: pagination.size,
                     relationLoadStrategy: "query",
                 };
-                const data = await this.findMany(findArgs);
                 if (!pagination.withCount) {
+                    const data = await this.findMany(findArgs);
                     return {
                         data,
                         dataCount: undefined,
                         pagesCount: undefined,
                     };
                 }
-                const dataCount = await this.count({
-                    where: args.where,
-                });
+                // The page and the total count at the same time (one round trip instead of two).
+                const [data, dataCount] = await Promise.all([
+                    this.findMany(findArgs),
+                    this.count({
+                        where: args.where,
+                    }),
+                ]);
                 return {
                     data,
                     dataCount,

@@ -42,6 +42,7 @@ import {redis} from "../../lib/redis";
 import {calculatePagesCount} from "../../lib/pagination";
 import {reportsOrderReform, reportsOrderSelect} from "./reportsOrders.response";
 import pLimit from "p-limit";
+import {createOrderWhereRewriter} from "./helpers/fastOrderWhere";
 
 const messageController = new MessagesController();
 
@@ -1846,6 +1847,10 @@ export class OrdersRepository {
       where = {AND: [where, data.additionalWhere]};
     }
 
+    // Same filter through the order's own columns (see fastOrderWhere): much less to read.
+    // `where` itself is returned unchanged.
+    const fastWhere = await createOrderWhereRewriter()(where);
+
     if (data.filters.minified === true || data.filters.forMobile === true) {
       const paginatedOrders = await prisma.order.findManyPaginated(
         {
@@ -1877,7 +1882,7 @@ export class OrdersRepository {
                   ],
                 }
               : {
-                  ...where,
+                  ...fastWhere,
                   OR:
                     (data.loggedInUser?.role === "CLIENT" ||
                       data.loggedInUser?.role === "INQUIRY_EMPLOYEE" ||
@@ -2012,7 +2017,7 @@ export class OrdersRepository {
       const paginatedOrders = await prisma.order.findManyPaginated(
         {
           where: {
-            ...where,
+            ...fastWhere,
           },
           orderBy: {
             receiptNumber: "asc",
@@ -2035,7 +2040,7 @@ export class OrdersRepository {
       prisma.order.findManyPaginated(
         {
           where: {
-            ...where,
+            ...fastWhere,
           },
           orderBy: {
             createdAt: "desc",
@@ -2048,7 +2053,7 @@ export class OrdersRepository {
         },
       ),
       prisma.order.aggregate({
-        where: where,
+        where: fastWhere,
         _count: {
           id: true,
         },
@@ -4122,6 +4127,15 @@ export class OrdersRepository {
       _count: {id: 0},
     };
 
+    // Same filters through the order's own columns (see fastOrderWhere): much less to read.
+    const rewriteWhere = createOrderWhereRewriter();
+    const [fastFilters, fastStatusOR] = await Promise.all([
+      rewriteWhere(filtersReformed as Prisma.OrderWhereInput),
+      statusReportOR
+        ? Promise.all(statusReportOR.map(rewriteWhere))
+        : Promise.resolve(undefined),
+    ]);
+
     const [
       ordersStatisticsByStatus,
       ordersStatisticsByGovernorate,
@@ -4133,14 +4147,14 @@ export class OrdersRepository {
         by: ["status"],
         _sum: {totalCost: true},
         _count: {id: true},
-        where: {...filtersReformed, OR: statusReportOR},
+        where: {...fastFilters, OR: fastStatusOR},
       }),
 
       prisma.order.groupBy({
         by: ["governorate"],
         _sum: {totalCost: true},
         _count: {id: true},
-        where: {...filtersReformed},
+        where: {...fastFilters},
       }),
 
       // only run for CLIENT / CLIENT_ASSISTANT-with-permission
@@ -4149,7 +4163,7 @@ export class OrdersRepository {
             _sum: {paidAmount: true, deliveryCost: true},
             _count: {id: true},
             where: {
-              ...filtersReformed,
+              ...fastFilters,
               status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
               hasDeliveredClientReport: false,
             },
@@ -4162,7 +4176,7 @@ export class OrdersRepository {
             _sum: {paidAmount: true, deliveryAgentNet: true},
             _count: {id: true},
             where: {
-              ...filtersReformed,
+              ...fastFilters,
               OR: [
                 {deliveryAgentReport: {is: null}},
                 {deliveryAgentReport: {report: {deleted: true}}},
@@ -4176,7 +4190,7 @@ export class OrdersRepository {
         _sum: {totalCost: true},
         _count: {id: true},
         where: {
-          ...filtersReformed,
+          ...fastFilters,
           deliveryDate:
             role === "DELIVERY_AGENT"
               ? {gte: new Date(Date.now() - 22 * 60 * 60 * 1000)}
@@ -4601,6 +4615,15 @@ export class OrdersRepository {
       _count: {id: 0},
     };
 
+    // Same filters through the order's own columns (see fastOrderWhere): much less to read.
+    const rewriteWhere = createOrderWhereRewriter();
+    const [fastFilters, fastStatusOR] = await Promise.all([
+      rewriteWhere(filtersReformed as Prisma.OrderWhereInput),
+      statusReportOR
+        ? Promise.all(statusReportOR.map(rewriteWhere))
+        : Promise.resolve(undefined),
+    ]);
+
     const [
       ordersStatisticsByStatus,
       ordersStatisticsByGovernorate,
@@ -4612,14 +4635,14 @@ export class OrdersRepository {
         by: ["status"],
         _sum: {totalCost: true},
         _count: {id: true},
-        where: {...filtersReformed, OR: statusReportOR},
+        where: {...fastFilters, OR: fastStatusOR},
       }),
 
       prisma.order.groupBy({
         by: ["governorate"],
         _sum: {totalCost: true},
         _count: {id: true},
-        where: {...filtersReformed},
+        where: {...fastFilters},
       }),
 
       // only run for CLIENT / CLIENT_ASSISTANT-with-permission
@@ -4628,7 +4651,7 @@ export class OrdersRepository {
             _sum: {paidAmount: true, deliveryCost: true},
             _count: {id: true},
             where: {
-              ...filtersReformed,
+              ...fastFilters,
               status: {in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"]},
               hasDeliveredClientReport: false,
             },
@@ -4641,7 +4664,7 @@ export class OrdersRepository {
             _sum: {paidAmount: true, deliveryAgentNet: true},
             _count: {id: true},
             where: {
-              ...filtersReformed,
+              ...fastFilters,
               OR: [
                 {deliveryAgentReport: {is: null}},
                 {deliveryAgentReport: {report: {deleted: true}}},
@@ -4655,7 +4678,7 @@ export class OrdersRepository {
         _sum: {totalCost: true},
         _count: {id: true},
         where: {
-          ...filtersReformed,
+          ...fastFilters,
           deleted: false,
           deliveryDate:
             role === "DELIVERY_AGENT"

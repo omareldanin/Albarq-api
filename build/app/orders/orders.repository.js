@@ -16,6 +16,7 @@ const redis_1 = require("../../lib/redis");
 const pagination_1 = require("../../lib/pagination");
 const reportsOrders_response_1 = require("./reportsOrders.response");
 const p_limit_1 = __importDefault(require("p-limit"));
+const fastOrderWhere_1 = require("./helpers/fastOrderWhere");
 const messageController = new messages_controller_1.MessagesController();
 let counter = 0;
 const clean = (v) => {
@@ -1550,6 +1551,9 @@ class OrdersRepository {
         if (data.additionalWhere) {
             where = { AND: [where, data.additionalWhere] };
         }
+        // Same filter through the order's own columns (see fastOrderWhere): much less to read.
+        // `where` itself is returned unchanged.
+        const fastWhere = await (0, fastOrderWhere_1.createOrderWhereRewriter)()(where);
         if (data.filters.minified === true || data.filters.forMobile === true) {
             const paginatedOrders = await db_1.prisma.order.findManyPaginated({
                 where: data.loggedInUser?.role === "RECEIVING_AGENT" &&
@@ -1579,7 +1583,7 @@ class OrdersRepository {
                         ],
                     }
                     : {
-                        ...where,
+                        ...fastWhere,
                         OR: (data.loggedInUser?.role === "CLIENT" ||
                             data.loggedInUser?.role === "INQUIRY_EMPLOYEE" ||
                             data.loggedInUser?.role === "EMPLOYEE_CLIENT_ASSISTANT" ||
@@ -1704,7 +1708,7 @@ class OrdersRepository {
         if (data.forReport === true) {
             const paginatedOrders = await db_1.prisma.order.findManyPaginated({
                 where: {
-                    ...where,
+                    ...fastWhere,
                 },
                 orderBy: {
                     receiptNumber: "asc",
@@ -1723,7 +1727,7 @@ class OrdersRepository {
         const [paginatedOrders, ordersMetaDataAggregate] = await Promise.all([
             db_1.prisma.order.findManyPaginated({
                 where: {
-                    ...where,
+                    ...fastWhere,
                 },
                 orderBy: {
                     createdAt: "desc",
@@ -1734,7 +1738,7 @@ class OrdersRepository {
                 size: data.filters.size,
             }),
             db_1.prisma.order.aggregate({
-                where: where,
+                where: fastWhere,
                 _count: {
                     id: true,
                 },
@@ -3422,18 +3426,26 @@ class OrdersRepository {
             _sum: { paidAmount: null, deliveryCost: null, deliveryAgentNet: null },
             _count: { id: 0 },
         };
+        // Same filters through the order's own columns (see fastOrderWhere): much less to read.
+        const rewriteWhere = (0, fastOrderWhere_1.createOrderWhereRewriter)();
+        const [fastFilters, fastStatusOR] = await Promise.all([
+            rewriteWhere(filtersReformed),
+            statusReportOR
+                ? Promise.all(statusReportOR.map(rewriteWhere))
+                : Promise.resolve(undefined),
+        ]);
         const [ordersStatisticsByStatus, ordersStatisticsByGovernorate, allOrdersStatisticsWithoutClientReport, allOrdersStatisticsWithoutDeliveryReport, todayOrdersStatistics,] = await Promise.all([
             db_1.prisma.order.groupBy({
                 by: ["status"],
                 _sum: { totalCost: true },
                 _count: { id: true },
-                where: { ...filtersReformed, OR: statusReportOR },
+                where: { ...fastFilters, OR: fastStatusOR },
             }),
             db_1.prisma.order.groupBy({
                 by: ["governorate"],
                 _sum: { totalCost: true },
                 _count: { id: true },
-                where: { ...filtersReformed },
+                where: { ...fastFilters },
             }),
             // only run for CLIENT / CLIENT_ASSISTANT-with-permission
             needsClientReportStat
@@ -3441,7 +3453,7 @@ class OrdersRepository {
                     _sum: { paidAmount: true, deliveryCost: true },
                     _count: { id: true },
                     where: {
-                        ...filtersReformed,
+                        ...fastFilters,
                         status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
                         hasDeliveredClientReport: false,
                     },
@@ -3453,7 +3465,7 @@ class OrdersRepository {
                     _sum: { paidAmount: true, deliveryAgentNet: true },
                     _count: { id: true },
                     where: {
-                        ...filtersReformed,
+                        ...fastFilters,
                         OR: [
                             { deliveryAgentReport: { is: null } },
                             { deliveryAgentReport: { report: { deleted: true } } },
@@ -3466,7 +3478,7 @@ class OrdersRepository {
                 _sum: { totalCost: true },
                 _count: { id: true },
                 where: {
-                    ...filtersReformed,
+                    ...fastFilters,
                     deliveryDate: role === "DELIVERY_AGENT"
                         ? { gte: new Date(Date.now() - 22 * 60 * 60 * 1000) }
                         : undefined,
@@ -3779,18 +3791,26 @@ class OrdersRepository {
             _sum: { paidAmount: null, deliveryCost: null, deliveryAgentNet: null },
             _count: { id: 0 },
         };
+        // Same filters through the order's own columns (see fastOrderWhere): much less to read.
+        const rewriteWhere = (0, fastOrderWhere_1.createOrderWhereRewriter)();
+        const [fastFilters, fastStatusOR] = await Promise.all([
+            rewriteWhere(filtersReformed),
+            statusReportOR
+                ? Promise.all(statusReportOR.map(rewriteWhere))
+                : Promise.resolve(undefined),
+        ]);
         const [ordersStatisticsByStatus, ordersStatisticsByGovernorate, allOrdersStatisticsWithoutClientReport, allOrdersStatisticsWithoutDeliveryReport, todayOrdersStatistics,] = await Promise.all([
             db_1.prisma.order.groupBy({
                 by: ["status"],
                 _sum: { totalCost: true },
                 _count: { id: true },
-                where: { ...filtersReformed, OR: statusReportOR },
+                where: { ...fastFilters, OR: fastStatusOR },
             }),
             db_1.prisma.order.groupBy({
                 by: ["governorate"],
                 _sum: { totalCost: true },
                 _count: { id: true },
-                where: { ...filtersReformed },
+                where: { ...fastFilters },
             }),
             // only run for CLIENT / CLIENT_ASSISTANT-with-permission
             needsClientReportStat
@@ -3798,7 +3818,7 @@ class OrdersRepository {
                     _sum: { paidAmount: true, deliveryCost: true },
                     _count: { id: true },
                     where: {
-                        ...filtersReformed,
+                        ...fastFilters,
                         status: { in: ["DELIVERED", "PARTIALLY_RETURNED", "REPLACED"] },
                         hasDeliveredClientReport: false,
                     },
@@ -3810,7 +3830,7 @@ class OrdersRepository {
                     _sum: { paidAmount: true, deliveryAgentNet: true },
                     _count: { id: true },
                     where: {
-                        ...filtersReformed,
+                        ...fastFilters,
                         OR: [
                             { deliveryAgentReport: { is: null } },
                             { deliveryAgentReport: { report: { deleted: true } } },
@@ -3823,7 +3843,7 @@ class OrdersRepository {
                 _sum: { totalCost: true },
                 _count: { id: true },
                 where: {
-                    ...filtersReformed,
+                    ...fastFilters,
                     deleted: false,
                     deliveryDate: role === "DELIVERY_AGENT"
                         ? { gte: new Date(Date.now() - 22 * 60 * 60 * 1000) }

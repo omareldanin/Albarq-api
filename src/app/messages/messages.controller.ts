@@ -414,17 +414,23 @@ export class MessagesController {
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     const [perChat, totalRows] = await Promise.all([
+      // Unseen messages per chat of the page. NOT EXISTS checks each message's "seen" row by
+      // index, instead of loading every message this user has ever seen (NOT IN).
       pageChatIds.length
-        ? prisma.message.groupBy({
-            by: ["chatId"],
-            _count: {id: true},
-            where: {
-              chatId: {in: pageChatIds},
-              createdById: {not: userId},
-              createdAt: {gt: since},
-              NOT: {seenBy: {some: {userId}}},
-            },
-          })
+        ? prisma.$queryRaw<{chatId: number; count: bigint}[]>`
+            SELECT m."chatId", COUNT(m."id") AS count
+            FROM "Message" m
+            WHERE m."chatId" IN (${Prisma.join(pageChatIds)})
+              AND m."createdById" <> ${userId}
+              AND m."createdAt" > ${since}
+              AND NOT EXISTS (
+                SELECT 1 FROM "MessageSeen" ms
+                WHERE ms."messageId" = m."id" AND ms."userId" = ${userId}
+              )
+            GROUP BY m."chatId"
+          `.then((rows) =>
+            rows.map((row) => ({chatId: row.chatId, _count: {id: Number(row.count)}})),
+          )
         : Promise.resolve(
             [] as {chatId: number | null; _count: {id: number}}[],
           ),
