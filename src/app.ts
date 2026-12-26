@@ -19,9 +19,14 @@ import swaggerDocument from "./swagger/swagger-output.json";
 
 const app = express();
 
-app.options("*", cors()); // include before other routes
+// The dashboard is on another domain, so the browser asks permission (an OPTIONS request)
+// before each API call: one more round trip, slow from Iraq. maxAge lets it reuse the answer
+// for 2 hours (the most browsers allow) instead of asking again every few seconds.
+const corsOptions = {maxAge: 7200};
 
-app.use(cors());
+app.options("*", cors(corsOptions)); // include before other routes
+
+app.use(cors(corsOptions));
 
 const swaggerOptionsV1 = {
   explorer: true,
