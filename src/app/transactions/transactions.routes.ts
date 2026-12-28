@@ -47,6 +47,22 @@ router
   );
 
 router
+  .route("/transactions/statistics/at-albarq/orders")
+  .get(
+    isLoggedIn,
+    isAutherized([EmployeeRole.COMPANY_MANAGER, EmployeeRole.BRANCH_MANAGER]),
+    transactionsController.getAtAlbarqOrders,
+    /*
+      #swagger.tags = ['Transactions']
+      #swagger.description = 'Orders behind the treasury box المبلغ المستحق عند البرق: our delivered orders forwarded to Al Barq (company 16) with no delivered company report. Same orders and totals as atAlbarq in /transactions/statistics.'
+      #swagger.parameters['targetBranch'] = {in: 'query', type: 'integer'}
+      #swagger.parameters['page'] = {in: 'query', type: 'integer'}
+      #swagger.parameters['size'] = {in: 'query', type: 'integer'}
+      #swagger.parameters['search'] = {in: 'query', type: 'string'}
+    */
+  );
+
+router
   .route("/transactions/daily-statistics")
   .get(
     isLoggedIn,

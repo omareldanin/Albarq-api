@@ -316,6 +316,26 @@ class TransactionsController {
         });
         res.status(200).json({ status: "success", data });
     });
+    /** Orders behind المبلغ المستحق عند البرق (our delivered orders forwarded to Al Barq). */
+    getAtAlbarqOrders = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const loggedInUser = res.locals.user;
+        let companyId;
+        if (Object.keys(client_1.AdminRole).includes(loggedInUser.role)) {
+            companyId = req.query.company_id ? +req.query.company_id : undefined;
+        }
+        else {
+            companyId = loggedInUser.companyID;
+        }
+        const data = await transactionsRepository.getAtAlbarqOrders({
+            companyId,
+            targetBranch: req.query.targetBranch ? +req.query.targetBranch : undefined,
+            loggedInUser,
+            page: Math.max(1, Number(req.query.page) || 1),
+            size: Math.min(100, Math.max(1, Number(req.query.size) || 20)),
+            search: req.query.search || undefined,
+        });
+        res.status(200).json({ status: "success", data });
+    });
     getStatisticsByBranch = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const loggedInUser = res.locals.user;
         let companyId;

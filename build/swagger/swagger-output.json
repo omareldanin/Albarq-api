@@ -6257,6 +6257,56 @@
                 }
             }
         },
+        "/api/v1/transactions/statistics/at-albarq/orders": {
+            "get": {
+                "tags": [
+                    "Transactions"
+                ],
+                "description": "Orders behind the treasury box المبلغ المستحق عند البرق: our delivered orders forwarded to Al Barq (company 16) with no delivered company report. Same orders and totals as atAlbarq in /transactions/statistics.",
+                "parameters": [
+                    {
+                        "name": "authorization",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "targetBranch",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "default": {
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/daily-statistics": {
             "get": {
                 "description": "",

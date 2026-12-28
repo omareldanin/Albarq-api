@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TransactionsRepository = void 0;
+exports.TransactionsRepository = exports.albarqFeeOf = exports.ALBARQ_DEFAULT_FEES = exports.ALBARQ_COMPANY_ID = void 0;
 const client_1 = require("@prisma/client");
 const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
@@ -58,6 +58,38 @@ const forClientsOrdersWhere = (filters) => ({
     client: { branchId: filters.myBranchId, companyId: filters.companyId },
     hasDeliveredClientReport: false,
 });
+/** Al Barq: the partner company our orders are forwarded to. */
+exports.ALBARQ_COMPANY_ID = 16;
+/**
+ * المبلغ المستحق عند البرق: our delivered orders (delivered / partially returned / replaced)
+ * forwarded to Al Barq — from the forwarding page (forwardOrderToCompany) or the orders page
+ * (bulkForwardOrdersToCompany); both set companyId, forwardedFromId and forwarded — that no
+ * delivered company report (كشف شركة واصل) settled yet.
+ */
+const atAlbarqOrdersWhere = (filters) => ({
+    companyId: exports.ALBARQ_COMPANY_ID,
+    forwarded: true,
+    forwardedFromId: filters.senderCompanyId,
+    deleted: false,
+    status: { in: [...DELIVERED_STATUSES] },
+    ...(filters.clientBranchId && { client: { branchId: filters.clientBranchId } }),
+    companyReport: {
+        none: { secondaryType: "DELIVERED", report: { deleted: false } },
+    },
+});
+/** Al Barq's default delivery fee, used when an order has none recorded (forwardedBranchNet 0). */
+exports.ALBARQ_DEFAULT_FEES = { baghdad: 3000, governorates: 3500 };
+const albarqDefaultFee = (governorate) => governorate === "BAGHDAD"
+    ? exports.ALBARQ_DEFAULT_FEES.baghdad
+    : exports.ALBARQ_DEFAULT_FEES.governorates;
+/**
+ * Al Barq's fee for one forwarded order: the recorded one (forwardedBranchNet, from the
+ * sender's governoratesDeliveryCosts, see OrdersRepository.getProfits), else the default.
+ */
+const albarqFeeOf = (order) => (order.forwardedBranchNet ?? 0) > 0
+    ? order.forwardedBranchNet
+    : albarqDefaultFee(order.governorate);
+exports.albarqFeeOf = albarqFeeOf;
 /** Top-up/reset entries change a wallet's balance too; editing them here would split the two. */
 const assertNotWalletEntry = async (transactionID) => {
     const entry = await db_1.prisma.transaction.findUnique({
@@ -1401,6 +1433,149 @@ class TransactionsRepository {
                 .reduce((sum, row) => sum + (row._sum.amount ?? 0), 0),
         };
     };
+    /** Count, collected, Al Barq fees (recorded or default) and net of the given forwarded orders. */
+    async atAlbarqTotals(where) {
+        const [withFee, withoutFee] = await Promise.all([
+            db_1.prisma.order.aggregate({
+                where: { AND: [where, { forwardedBranchNet: { gt: 0 } }] },
+                _sum: { paidAmount: true, forwardedBranchNet: true },
+                _count: { id: true },
+            }),
+            // No fee recorded: the default fee per governorate.
+            db_1.prisma.order.groupBy({
+                by: ["governorate"],
+                where: { AND: [where, { forwardedBranchNet: { lte: 0 } }] },
+                _sum: { paidAmount: true },
+                _count: { id: true },
+            }),
+        ]);
+        const paidAmount = (withFee._sum.paidAmount ?? 0) +
+            withoutFee.reduce((sum, group) => sum + (group._sum.paidAmount ?? 0), 0);
+        const fees = (withFee._sum.forwardedBranchNet ?? 0) +
+            withoutFee.reduce((sum, group) => sum + group._count.id * albarqDefaultFee(group.governorate), 0);
+        const count = withFee._count.id +
+            withoutFee.reduce((sum, group) => sum + group._count.id, 0);
+        // Orders on the default fee, so the dashboard can show the amounts with other default
+        // fees (view only — orders are not changed): total = paidAmount − recordedFees
+        // − baghdad × its fee − governorates × theirs.
+        const defaultFeeCounts = { baghdad: 0, governorates: 0 };
+        for (const group of withoutFee) {
+            if (group.governorate === "BAGHDAD") {
+                defaultFeeCounts.baghdad += group._count.id;
+            }
+            else {
+                defaultFeeCounts.governorates += group._count.id;
+            }
+        }
+        return {
+            total: paidAmount - fees,
+            count,
+            paidAmount,
+            fees,
+            recordedFees: withFee._sum.forwardedBranchNet ?? 0,
+            defaultFeeCounts,
+        };
+    }
+    /** The where of المبلغ المستحق عند البرق for this user / branch view, or null for Al Barq itself. */
+    async atAlbarqWhere(filters) {
+        const senderCompanyId = filters.companyId ?? filters.loggedInUser?.companyID ?? undefined;
+        if (!senderCompanyId || senderCompanyId === exports.ALBARQ_COMPANY_ID)
+            return null;
+        const { myBranchId, applyBranchScope } = await this.statisticsScope(filters);
+        return atAlbarqOrdersWhere({
+            senderCompanyId,
+            // main-branch view: the whole company; a branch view: that branch's clients
+            clientBranchId: applyBranchScope ? undefined : myBranchId,
+        });
+    }
+    /** The orders behind المبلغ المستحق عند البرق, paginated, with the same totals as the box. */
+    async getAtAlbarqOrders(filters) {
+        const baseWhere = await this.atAlbarqWhere(filters);
+        if (!baseWhere) {
+            return {
+                orders: [],
+                totals: {
+                    total: 0,
+                    count: 0,
+                    paidAmount: 0,
+                    fees: 0,
+                    recordedFees: 0,
+                    defaultFeeCounts: { baghdad: 0, governorates: 0 },
+                },
+                page: 1,
+                pagesCount: 1,
+                defaultFees: exports.ALBARQ_DEFAULT_FEES,
+            };
+        }
+        const search = filters.search?.trim();
+        const where = search
+            ? {
+                AND: [
+                    baseWhere,
+                    {
+                        OR: [
+                            { receiptNumber: { contains: search } },
+                            { id: { contains: search } },
+                            { recipientName: { contains: search, mode: "insensitive" } },
+                            { recipientPhones: { has: search } },
+                            { client: { user: { name: { contains: search, mode: "insensitive" } } } },
+                            { store: { name: { contains: search, mode: "insensitive" } } },
+                        ],
+                    },
+                ],
+            }
+            : baseWhere;
+        const [orders, totals] = await Promise.all([
+            db_1.prisma.order.findMany({
+                where,
+                orderBy: [{ forwardedAt: "desc" }, { id: "desc" }],
+                skip: (filters.page - 1) * filters.size,
+                take: filters.size,
+                select: {
+                    id: true,
+                    receiptNumber: true,
+                    recipientName: true,
+                    recipientPhones: true,
+                    governorate: true,
+                    status: true,
+                    paidAmount: true,
+                    forwardedBranchNet: true,
+                    forwardedAt: true,
+                    deliveriedAt: true,
+                    location: { select: { name: true } },
+                    store: { select: { name: true } },
+                    client: { select: { user: { select: { name: true } } } },
+                },
+            }),
+            this.atAlbarqTotals(where),
+        ]);
+        return {
+            orders: orders.map((order) => {
+                const fee = (0, exports.albarqFeeOf)(order);
+                return {
+                    id: order.id,
+                    receiptNumber: order.receiptNumber,
+                    recipientName: order.recipientName,
+                    recipientPhones: order.recipientPhones,
+                    governorate: order.governorate,
+                    location: order.location?.name ?? null,
+                    status: order.status,
+                    clientName: order.client?.user?.name ?? null,
+                    storeName: order.store?.name ?? null,
+                    paidAmount: order.paidAmount,
+                    fee,
+                    defaultFee: !((order.forwardedBranchNet ?? 0) > 0),
+                    net: order.paidAmount - fee,
+                    forwardedAt: order.forwardedAt,
+                    deliveredAt: order.deliveriedAt,
+                };
+            }),
+            totals,
+            page: filters.page,
+            pagesCount: Math.max(1, Math.ceil(totals.count / filters.size)),
+            defaultFees: exports.ALBARQ_DEFAULT_FEES,
+        };
+    }
     async getStatistics(filters) {
         let childBranchs = [];
         const { myBranchId, applyBranchScope } = await this.statisticsScope(filters);
@@ -1437,7 +1612,7 @@ class TransactionsRepository {
       AND o."createdAt" < ${createdAtFilter.lte}
     `
             : client_1.Prisma.empty;
-        const [totalDepoist, totalWithdraw, receivedFromAgents, notReceived, forClientsGroups, paidToClients, insideBranchNet, receivedBranchNet, forwardedBranchNet, [forMainBranch, forMyBranch, allForMyBranch],] = await Promise.all([
+        const [totalDepoist, totalWithdraw, receivedFromAgents, notReceived, forClientsGroups, paidToClients, insideBranchNet, receivedBranchNet, forwardedBranchNet, [forMainBranch, forMyBranch, allForMyBranch], atAlbarq,] = await Promise.all([
             db_1.prisma.transaction.aggregate({
                 _sum: { paidAmount: true },
                 where: {
@@ -1738,6 +1913,7 @@ class TransactionsRepository {
                     branchScope,
                     createdAtFilter,
                 }),
+            this.atAlbarqWhere(filters).then((where) => where ? this.atAlbarqTotals(where) : null),
         ]);
         const forClients = {
             _sum: {
@@ -1790,6 +1966,16 @@ class TransactionsRepository {
                 // received from them (added to it), as in the per-client list.
                 loans: clientLoans.loans,
                 credits: clientLoans.credits,
+            },
+            // المبلغ المستحق عند البرق: what Al Barq collected minus its delivery fees.
+            // Al Barq fees: recorded per order, else the default (3000 Baghdad / 3500 governorates).
+            atAlbarq: atAlbarq ?? {
+                total: 0,
+                count: 0,
+                paidAmount: 0,
+                fees: 0,
+                recordedFees: 0,
+                defaultFeeCounts: { baghdad: 0, governorates: 0 },
             },
             paidToClients: {
                 total: paidToClients._sum.clientNet,

@@ -385,6 +385,29 @@ export class TransactionsController {
     res.status(200).json({status: "success", data});
   });
 
+  /** Orders behind المبلغ المستحق عند البرق (our delivered orders forwarded to Al Barq). */
+  getAtAlbarqOrders = catchAsync(async (req, res) => {
+    const loggedInUser = res.locals.user as loggedInUserType;
+
+    let companyId: number | undefined;
+    if (Object.keys(AdminRole).includes(loggedInUser.role)) {
+      companyId = req.query.company_id ? +req.query.company_id : undefined;
+    } else {
+      companyId = loggedInUser.companyID as number;
+    }
+
+    const data = await transactionsRepository.getAtAlbarqOrders({
+      companyId,
+      targetBranch: req.query.targetBranch ? +req.query.targetBranch : undefined,
+      loggedInUser,
+      page: Math.max(1, Number(req.query.page) || 1),
+      size: Math.min(100, Math.max(1, Number(req.query.size) || 20)),
+      search: (req.query.search as string | undefined) || undefined,
+    });
+
+    res.status(200).json({status: "success", data});
+  });
+
   getStatisticsByBranch = catchAsync(async (req, res) => {
     const loggedInUser = res.locals.user as loggedInUserType;
 
