@@ -1040,7 +1040,53 @@ class ReportsService {
                 throw new AppError_1.AppError("الكشف غير موجود أو لا يخص حسابك", 404);
             }
         }
+        // Receiving agents manager: confirms a client report the client did not
+        // confirm, only for the unconfirmed client reports of his branch.
+        let confirmedForClientID;
+        if (data.loggedInUser.role === "RECEIVING_AGENTS_MANAGER") {
+            if (data.reportData.confirmed !== true ||
+                data.reportData.status !== undefined ||
+                data.reportData.repositoryID !== undefined) {
+                throw new AppError_1.AppError("يمكن لمدير مندوبي الاستلام تأكيد استلام الكشف فقط", 403);
+            }
+            const report = await db_1.prisma.report.findFirst({
+                where: {
+                    id: data.params.reportID,
+                    ...(0, receivingAgentManager_1.receivingManagerReportWhere)(data.loggedInUser),
+                },
+                select: { id: true, clientReport: { select: { clientId: true } } },
+            });
+            if (!report) {
+                throw new AppError_1.AppError("الكشف غير موجود أو تم استلامه أو ليس ضمن فرعك", 404);
+            }
+            confirmedForClientID = report.clientReport?.clientId;
+        }
         const scope = isClient ? { deleted: false } : undefined;
+        if (confirmedForClientID) {
+            let updated;
+            try {
+                updated = await reportsRepository.updateReport({
+                    reportID: data.params.reportID,
+                    reportData: data.reportData,
+                    // Not if the client confirmed it meanwhile
+                    scope: { deleted: false, confirmed: false },
+                });
+            }
+            catch (error) {
+                if (error instanceof client_1.Prisma.PrismaClientKnownRequestError &&
+                    error.code === "P2025") {
+                    throw new AppError_1.AppError("تم استلام هذا الكشف مسبقاً", 409);
+                }
+                throw error;
+            }
+            // The client sees who received the report for him
+            void (0, sendNotification_1.sendNotification)({
+                userID: confirmedForClientID,
+                title: `تم تأكيد استلام الكشف رقم ${data.params.reportID}`,
+                content: `أكده ${data.loggedInUser.name} (مدير مندوبي الاستلام) نيابةً عنك`,
+            });
+            return updated;
+        }
         try {
             return await reportsRepository.updateReport({
                 reportID: data.params.reportID,
