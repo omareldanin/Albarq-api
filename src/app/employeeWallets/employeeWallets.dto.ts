@@ -166,6 +166,9 @@ export const ReportBalancesListSchema = paginationSchema
     })
     .strict();
 
+/** The user's own balances (agent) or his branch's (branch manager), newest first. */
+export const MyReportBalancesSchema = paginationSchema.strict();
+
 /** The party of the report about to be made; its open balance is added to that report. */
 export const ReportBalancePreviewSchema = z
     .object({

@@ -27,6 +27,7 @@ import {
   WalletReportSettleSchema,
   ReportBalancePreviewSchema,
   ReportBalancesListSchema,
+  MyReportBalancesSchema,
   WalletReportsExportSchema,
   WalletClientLoansExportSchema,
   WalletBranchLoansExportSchema,
@@ -40,7 +41,7 @@ import {
   WalletCompanyParamsSchema,
 } from "./employeeWallets.dto";
 import {WalletCompanyLoansRepository} from "./walletCompanyLoans";
-import {listReportBalances, previewOpenBalance} from "./reportBalances";
+import {listMyReportBalances, listReportBalances, previewOpenBalance} from "./reportBalances";
 import {prisma} from "../../database/db";
 import {
   walletBranchLoansPDF,
@@ -90,6 +91,13 @@ export class EmployeeWalletsController {
       res.locals.user as loggedInUserType,
       filters,
     );
+    res.status(200).json({status: "success", ...result});
+  });
+
+  /** App «المحاسبة»: a delivery agent's own balances, or a branch manager's branch's. */
+  getMyReportBalances = catchAsync(async (req, res) => {
+    const filters = MyReportBalancesSchema.parse(req.query);
+    const result = await listMyReportBalances(res.locals.user as loggedInUserType, filters);
     res.status(200).json({status: "success", ...result});
   });
 

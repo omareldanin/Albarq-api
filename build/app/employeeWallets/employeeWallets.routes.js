@@ -12,6 +12,10 @@ const authorize = (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.COMPAN
 // Balances carried between reports (رصيد مرحّل): left when a report was paid out / received
 // from a wallet for another amount; the party's next report adds them.
 router.get("/report-balances/preview", isLoggedIn_1.isLoggedIn, controller.getReportBalancePreview);
+// The user's own: a delivery agent's balances, or a branch manager's branch's (app «المحاسبة»).
+router.get("/report-balances/mine", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.DELIVERY_AGENT, client_1.EmployeeRole.BRANCH_MANAGER]), controller.getMyReportBalances
+/* #swagger.tags = ['Employee Wallets'] */
+);
 router.get("/report-balances", isLoggedIn_1.isLoggedIn, authorize, controller.getReportBalances
 /* #swagger.tags = ['Employee Wallets']
    #swagger.parameters['status'] = {in: 'query', type: 'string', enum: ['open', 'settled', 'all'], default: 'open'}

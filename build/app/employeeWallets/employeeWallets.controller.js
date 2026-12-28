@@ -35,6 +35,12 @@ class EmployeeWalletsController {
         const result = await (0, reportBalances_1.listReportBalances)(res.locals.user, filters);
         res.status(200).json({ status: "success", ...result });
     });
+    /** App «المحاسبة»: a delivery agent's own balances, or a branch manager's branch's. */
+    getMyReportBalances = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const filters = employeeWallets_dto_1.MyReportBalancesSchema.parse(req.query);
+        const result = await (0, reportBalances_1.listMyReportBalances)(res.locals.user, filters);
+        res.status(200).json({ status: "success", ...result });
+    });
     /** The open balance the party's next report will add (report screens). */
     getReportBalancePreview = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const query = employeeWallets_dto_1.ReportBalancePreviewSchema.parse(req.query);

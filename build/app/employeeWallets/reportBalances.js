@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.previewOpenBalance = exports.listReportBalances = exports.carriedText = exports.takeBalances = exports.assertCarryCovered = exports.getOpenBalances = exports.partyFromReport = exports.reportPartySelect = void 0;
+exports.listMyReportBalances = exports.previewOpenBalance = exports.listReportBalances = exports.carriedText = exports.takeBalances = exports.assertCarryCovered = exports.getOpenBalances = exports.partyFromReport = exports.reportPartySelect = void 0;
 const client_1 = require("@prisma/client");
 const db_1 = require("../../database/db");
 const AppError_1 = require("../../lib/AppError");
@@ -273,4 +273,60 @@ const previewOpenBalance = async (user, party) => {
     return { total, count };
 };
 exports.previewOpenBalance = previewOpenBalance;
+/**
+ * The balances that concern the user himself (app «المحاسبة»): a delivery agent's own, or a
+ * branch manager's branch (its وارد and صادر reports). Null for other roles.
+ */
+const myBalancesScope = (user) => {
+    if (!user.companyID)
+        return null;
+    if (user.role === "DELIVERY_AGENT") {
+        return { companyId: user.companyID, type: client_1.ReportType.DELIVERY_AGENT, deliveryAgentId: user.id };
+    }
+    if (user.role === "BRANCH_MANAGER" && user.branchId) {
+        return { companyId: user.companyID, type: client_1.ReportType.BRANCH, branchId: user.branchId };
+    }
+    return null;
+};
+const listMyReportBalances = async (user, filters) => {
+    const scope = myBalancesScope(user);
+    if (!scope)
+        throw new AppError_1.AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+    const [rows, count, open] = await Promise.all([
+        db_1.prisma.reportBalance.findMany({
+            where: scope,
+            orderBy: { id: "desc" },
+            skip: (filters.page - 1) * filters.size,
+            take: filters.size,
+            select: balanceSelect,
+        }),
+        db_1.prisma.reportBalance.count({ where: scope }),
+        db_1.prisma.reportBalance.groupBy({
+            by: ["branchReportType"],
+            where: { AND: [scope, { reportId: null }] },
+            _sum: { amount: true },
+            _count: { id: true },
+        }),
+    ]);
+    const openOf = (branchReportType) => {
+        const row = open.find((item) => item.branchReportType === branchReportType);
+        return { total: row?._sum.amount ?? 0, count: row?._count.id ?? 0 };
+    };
+    return {
+        kind: user.role === "DELIVERY_AGENT" ? "DELIVERY_AGENT" : "BRANCH",
+        /**
+         * Open balances (not in a report yet), + left to settle, − settled over.
+         * Agent: what he still owes (+) / paid over (−), added to / deducted from his next report.
+         * Branch: «وارد» (forwarded: paid to the branch) and «صادر» (received: paid by the branch).
+         */
+        open: user.role === "DELIVERY_AGENT"
+            ? { agent: openOf(null) }
+            : { forwarded: openOf("forwarded"), received: openOf("received") },
+        data: rows.map(reformBalance),
+        count,
+        page: filters.page,
+        pagesCount: Math.max(1, Math.ceil(count / filters.size)),
+    };
+};
+exports.listMyReportBalances = listMyReportBalances;
 //# sourceMappingURL=reportBalances.js.map

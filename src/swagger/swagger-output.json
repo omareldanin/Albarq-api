@@ -7327,6 +7327,28 @@
         }
       }
     },
+    "/api/v1/report-balances/mine": {
+      "get": {
+        "tags": [
+          "Employee Wallets"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/v1/report-balances": {
       "get": {
         "tags": [

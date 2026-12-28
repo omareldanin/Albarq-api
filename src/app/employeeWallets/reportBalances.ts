@@ -317,3 +317,62 @@ export const previewOpenBalance = async (user: loggedInUserType, party: BalanceP
   const {total, count} = await getOpenBalances(user.companyID, party);
   return {total, count};
 };
+
+/**
+ * The balances that concern the user himself (app «المحاسبة»): a delivery agent's own, or a
+ * branch manager's branch (its وارد and صادر reports). Null for other roles.
+ */
+const myBalancesScope = (user: loggedInUserType): Prisma.ReportBalanceWhereInput | null => {
+  if (!user.companyID) return null;
+  if (user.role === "DELIVERY_AGENT") {
+    return {companyId: user.companyID, type: ReportType.DELIVERY_AGENT, deliveryAgentId: user.id};
+  }
+  if (user.role === "BRANCH_MANAGER" && user.branchId) {
+    return {companyId: user.companyID, type: ReportType.BRANCH, branchId: user.branchId};
+  }
+  return null;
+};
+
+export const listMyReportBalances = async (
+  user: loggedInUserType,
+  filters: {page: number; size: number},
+) => {
+  const scope = myBalancesScope(user);
+  if (!scope) throw new AppError("ليس مصرح لك القيام بهذا الفعل", 403);
+  const [rows, count, open] = await Promise.all([
+    prisma.reportBalance.findMany({
+      where: scope,
+      orderBy: {id: "desc"},
+      skip: (filters.page - 1) * filters.size,
+      take: filters.size,
+      select: balanceSelect,
+    }),
+    prisma.reportBalance.count({where: scope}),
+    prisma.reportBalance.groupBy({
+      by: ["branchReportType"],
+      where: {AND: [scope, {reportId: null}]},
+      _sum: {amount: true},
+      _count: {id: true},
+    }),
+  ]);
+  const openOf = (branchReportType: string | null) => {
+    const row = open.find((item) => item.branchReportType === branchReportType);
+    return {total: row?._sum.amount ?? 0, count: row?._count.id ?? 0};
+  };
+  return {
+    kind: user.role === "DELIVERY_AGENT" ? ("DELIVERY_AGENT" as const) : ("BRANCH" as const),
+    /**
+     * Open balances (not in a report yet), + left to settle, − settled over.
+     * Agent: what he still owes (+) / paid over (−), added to / deducted from his next report.
+     * Branch: «وارد» (forwarded: paid to the branch) and «صادر» (received: paid by the branch).
+     */
+    open:
+      user.role === "DELIVERY_AGENT"
+        ? {agent: openOf(null)}
+        : {forwarded: openOf("forwarded"), received: openOf("received")},
+    data: rows.map(reformBalance),
+    count,
+    page: filters.page,
+    pagesCount: Math.max(1, Math.ceil(count / filters.size)),
+  };
+};
