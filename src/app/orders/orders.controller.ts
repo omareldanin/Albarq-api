@@ -74,7 +74,6 @@ const clientShowAmounts = async (user: loggedInUserType) => {
   return client?.showAmounts ?? true;
 };
 
-
 /**
  * Orders list query params → filters. Shared by the list and its PDF export, so «تصدير كل
  * النتائج» exports exactly the orders the list shows.
@@ -643,18 +642,22 @@ export class OrdersController {
     const params = {
       orderID: req.params.orderID,
     };
+
     const loggedInUser = res.locals.user as loggedInUserType;
 
     const order = await ordersService.getOrder({
       params: params,
+      loggedInUser,
     });
+
     const orderTimeline = await ordersService.getOrderTimeline({
-      params: {orderID: params.orderID},
+      params: {orderID: order?.id},
       filters: {},
       loggedInUser,
     });
+
     const orderInquiryEmployees = await ordersService.getOrderInquiryEmployees({
-      params: params,
+      params: {orderID: order?.id},
       loggedInUser,
     });
 

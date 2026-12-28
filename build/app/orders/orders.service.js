@@ -521,6 +521,7 @@ class OrdersService {
     getOrder = async (data) => {
         const order = await ordersRepository.getOrder({
             orderID: data.params.orderID,
+            loggedInUser: data.loggedInUser,
         });
         return order;
     };

@@ -660,9 +660,11 @@ export class OrdersService {
     params: {
       orderID: string;
     };
+    loggedInUser: loggedInUserType;
   }) => {
     const order = await ordersRepository.getOrder({
       orderID: data.params.orderID,
+      loggedInUser: data.loggedInUser,
     });
 
     return order;
@@ -3070,7 +3072,7 @@ export class OrdersService {
 
   getOrderTimeline = async (data: {
     params: {
-      orderID: string;
+      orderID: string | undefined;
     };
     filters: OrderTimelineFiltersType;
     loggedInUser: loggedInUserType;

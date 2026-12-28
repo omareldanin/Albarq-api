@@ -552,14 +552,15 @@ class OrdersController {
         const loggedInUser = res.locals.user;
         const order = await ordersService.getOrder({
             params: params,
+            loggedInUser,
         });
         const orderTimeline = await ordersService.getOrderTimeline({
-            params: { orderID: params.orderID },
+            params: { orderID: order?.id },
             filters: {},
             loggedInUser,
         });
         const orderInquiryEmployees = await ordersService.getOrderInquiryEmployees({
-            params: params,
+            params: { orderID: order?.id },
             loggedInUser,
         });
         res.status(200).json({

@@ -42,7 +42,10 @@ import {redis} from "../../lib/redis";
 import {calculatePagesCount, calculateSkip} from "../../lib/pagination";
 import {reportsOrderReform, reportsOrderSelect} from "./reportsOrders.response";
 import pLimit from "p-limit";
-import {createOrderWhereRewriter, splitCompanyOr} from "./helpers/fastOrderWhere";
+import {
+  createOrderWhereRewriter,
+  splitCompanyOr,
+} from "./helpers/fastOrderWhere";
 
 const messageController = new MessagesController();
 
@@ -2067,7 +2070,10 @@ export class OrdersRepository {
           totalCost: add(a._sum.totalCost, b._sum.totalCost),
           paidAmount: add(a._sum.paidAmount, b._sum.paidAmount),
           clientNet: add(a._sum.clientNet, b._sum.clientNet),
-          deliveryAgentNet: add(a._sum.deliveryAgentNet, b._sum.deliveryAgentNet),
+          deliveryAgentNet: add(
+            a._sum.deliveryAgentNet,
+            b._sum.deliveryAgentNet,
+          ),
           companyNet: add(a._sum.companyNet, b._sum.companyNet),
           deliveryCost: add(a._sum.deliveryCost, b._sum.deliveryCost),
         },
@@ -2129,7 +2135,9 @@ export class OrdersRepository {
         }
       }
       const computed = companyParts
-        ? await Promise.all(companyParts.map(totalsOf)).then(([a, b]) => addTotals(a, b))
+        ? await Promise.all(companyParts.map(totalsOf)).then(([a, b]) =>
+            addTotals(a, b),
+          )
         : await totalsOf(fastWhere);
       redis.set(totalsKey, JSON.stringify(computed), "EX", 60).catch(() => {});
       return computed;
@@ -2712,89 +2720,21 @@ export class OrdersRepository {
     return orders.map(orderReform);
   }
 
-  async getOrder(data: {orderID: string}) {
+  async getOrder(data: {orderID: string; loggedInUser: loggedInUserType}) {
     const order = await prisma.order.findFirst({
       where: {
         receiptNumber: data.orderID,
         deleted: false,
+        clientId:
+          data.loggedInUser.role === "CLIENT"
+            ? data.loggedInUser.id
+            : undefined,
       },
       select: orderSelect,
     });
-    // const inquiryEmployees =
-    //     (
-    //         await prisma.employee.findMany({
-    //             where: {
-    //                 AND: [
-    //                     { role: "INQUIRY_EMPLOYEE" },
-    //                     {
-    //                         OR: [
-    //                             {
-    //                                 inquiryBranches: order?.branch?.id
-    //                                     ? {
-    //                                           some: {
-    //                                               branchId: order.branch.id
-    //                                           }
-    //                                       }
-    //                                     : undefined
-    //                             },
-    //                             {
-    //                                 inquiryStores: order?.store.id
-    //                                     ? {
-    //                                           some: {
-    //                                               storeId: order.store.id
-    //                                           }
-    //                                       }
-    //                                     : undefined
-    //                             },
-    //                             {
-    //                                 inquiryCompanies: order?.company.id
-    //                                     ? {
-    //                                           some: {
-    //                                               companyId: order.company.id
-    //                                           }
-    //                                       }
-    //                                     : undefined
-    //                             },
-    //                             {
-    //                                 inquiryLocations: order?.location?.id
-    //                                     ? {
-    //                                           some: {
-    //                                               locationId: order.location.id
-    //                                           }
-    //                                       }
-    //                                     : undefined
-    //                             }
-    //                         ]
-    //                     }
-    //                 ]
-    //             },
-    //             select: {
-    //                 user: {
-    //                     select: {
-    //                         id: true,
-    //                         name: true,
-    //                         phone: true,
-    //                         avatar: true
-    //                     }
-    //                 },
-    //                 role: true
-    //             }
-    //         })
-    //     ).map((inquiryEmployee) => {
-    //         return {
-    //             id: inquiryEmployee.user?.id ?? null,
-    //             name: inquiryEmployee.user?.name ?? null,
-    //             phone: inquiryEmployee.user?.phone ?? null,
-    //             avatar: inquiryEmployee.user?.avatar ?? null,
-    //             role: inquiryEmployee.role
-    //         };
-    //     }) ?? [];
+
     const reformedOrder = orderReform(order);
     return reformedOrder;
-    // return {
-    //     ...reformedOrder,
-    //     inquiryEmployees: [...(reformedOrder?.inquiryEmployees || []), ...inquiryEmployees]
-    // };
   }
 
   async getOrderById(data: {orderID: string}) {
@@ -4797,9 +4737,7 @@ export class OrdersRepository {
   }) {
     const orderTimeline = await prisma.orderTimeline.findMany({
       where: {
-        order: {
-          id: data.params.orderID,
-        },
+        orderId: data.params.orderID,
         type:
           data.loggedInUser.role === "CLIENT" ||
           data.loggedInUser.role === "CLIENT_ASSISTANT"
