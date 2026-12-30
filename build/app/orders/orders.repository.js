@@ -3901,9 +3901,8 @@ class OrdersRepository {
     async getOrderTimelineApiKey(data) {
         const orderTimeline = await db_1.prisma.orderTimeline.findMany({
             where: {
+                orderId: data.params.orderID,
                 order: {
-                    id: data.params.orderID,
-                    // API keys can only read their own client's orders.
                     clientId: data.clientId,
                 },
             },

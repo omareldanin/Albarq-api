@@ -25,6 +25,7 @@ const updateGeniStatus_1 = require("../../lib/updateGeniStatus");
 const clientWebhook_1 = require("../../lib/clientWebhook");
 const agentDailyLimit_1 = require("./helpers/agentDailyLimit");
 const receivingAgentManager_1 = require("./receivingAgentManager");
+const returnsRepository_1 = require("./returnsRepository");
 const ordersRepository = new orders_repository_1.OrdersRepository();
 const employeesRepository = new employees_repository_1.EmployeesRepository();
 const clientsRepository = new clients_repository_1.ClientsRepository();
@@ -1900,22 +1901,33 @@ class OrdersService {
         if (data.loggedInUser.role === "REPOSITORIY_EMPLOYEE") {
             const withReceingAgent = statistics.ordersStatisticsByStatus.find((s) => s.status === "WITH_RECEIVING_AGENT");
             const READY_TO_SEND = statistics.ordersStatisticsByStatus.find((s) => s.status === "READY_TO_SEND");
-            const inRepo = await this.getRepositoryOrderCount({
-                loggedInUser: data.loggedInUser,
-                secondaryStatus: "IN_REPOSITORY",
-            });
-            const forwarded = await this.getRepositoryOrderCount({
-                loggedInUser: data.loggedInUser,
-                secondaryStatus: "IN_CAR",
-            });
-            const incomming = await this.getRepositoryOrderCount({
-                loggedInUser: data.loggedInUser,
-                repository_id: data.loggedInUser.repositoryId + "",
-                secondaryStatus: "IN_CAR",
-                getIncoming: "true",
-            });
+            // Returns warehouse employees: their own cards (the app reads
+            // returnsRepository); the old fields carry the same counts for older builds
+            const returnsRepository = await (0, returnsRepository_1.getReturnsRepositoryStatistics)(data.loggedInUser);
+            const returnsCount = (status) => returnsRepository?.statuses.find((s) => s.status === status)?.count ?? 0;
+            const inRepo = returnsRepository
+                ? returnsCount("IN_REPOSITORY")
+                : await this.getRepositoryOrderCount({
+                    loggedInUser: data.loggedInUser,
+                    secondaryStatus: "IN_REPOSITORY",
+                });
+            const forwarded = returnsRepository
+                ? returnsCount("SENT")
+                : await this.getRepositoryOrderCount({
+                    loggedInUser: data.loggedInUser,
+                    secondaryStatus: "IN_CAR",
+                });
+            const incomming = returnsRepository
+                ? returnsCount("INCOMING")
+                : await this.getRepositoryOrderCount({
+                    loggedInUser: data.loggedInUser,
+                    repository_id: data.loggedInUser.repositoryId + "",
+                    secondaryStatus: "IN_CAR",
+                    getIncoming: "true",
+                });
             return {
                 ...statistics,
+                ...(returnsRepository ? { returnsRepository } : {}),
                 ordersStatisticsByStatus: [
                     withReceingAgent,
                     READY_TO_SEND,

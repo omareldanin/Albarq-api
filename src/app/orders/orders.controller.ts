@@ -46,6 +46,12 @@ import {
   managerGroupStatusSchema,
   managerStatusSchema,
 } from "./receivingAgentManager";
+import {
+  getReturnsGroups,
+  getReturnsOrders,
+  returnsGroupStatusSchema,
+  returnsOrdersQuerySchema,
+} from "./returnsRepository";
 
 const XlsxPopulate = require("xlsx-populate");
 
@@ -200,6 +206,26 @@ const getStoresOrdersWhere = async (
 };
 
 export class OrdersController {
+  /** Returns warehouse employee: agents or branches of a home card. */
+  getReturnsRepositoryGroups = catchAsync(async (req, res) => {
+    const status = returnsGroupStatusSchema.parse(req.query.status);
+    const data = await getReturnsGroups(
+      res.locals.user as loggedInUserType,
+      status,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
+  /** Returns warehouse employee: the orders of a home card (or group). */
+  getReturnsRepositoryOrders = catchAsync(async (req, res) => {
+    const query = returnsOrdersQuerySchema.parse(req.query);
+    const data = await getReturnsOrders(
+      res.locals.user as loggedInUserType,
+      query,
+    );
+    res.status(200).json({status: "success", data});
+  });
+
   getReceivingManagerAgents = catchAsync(async (req, res) => {
     const status = managerStatusSchema.parse(req.query.status);
     const data = await getReceivingManagerAgents(

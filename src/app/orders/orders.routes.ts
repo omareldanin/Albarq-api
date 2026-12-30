@@ -239,6 +239,20 @@ router.route("/orders/statistics").get(
   ordersController.getOrdersStatisticsV2,
 );
 
+// Returns warehouse employee: home cards' lists
+router.get(
+  "/orders/returns-repository/groups",
+  isLoggedIn,
+  isAutherized([EmployeeRole.REPOSITORIY_EMPLOYEE]),
+  ordersController.getReturnsRepositoryGroups,
+);
+router.get(
+  "/orders/returns-repository/orders",
+  isLoggedIn,
+  isAutherized([EmployeeRole.REPOSITORIY_EMPLOYEE]),
+  ordersController.getReturnsRepositoryOrders,
+);
+
 router.get(
   "/orders/receiving-agent-manager/agents",
   isLoggedIn,

@@ -70,6 +70,9 @@ router.route("/orders/statistics").get(isLoggedIn_1.isLoggedIn, (0, isAutherized
     ...Object.values(client_1.EmployeeRole),
     ...Object.values(client_1.ClientRole),
 ]), ordersController.getOrdersStatisticsV2);
+// Returns warehouse employee: home cards' lists
+router.get("/orders/returns-repository/groups", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.REPOSITORIY_EMPLOYEE]), ordersController.getReturnsRepositoryGroups);
+router.get("/orders/returns-repository/orders", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.REPOSITORIY_EMPLOYEE]), ordersController.getReturnsRepositoryOrders);
 router.get("/orders/receiving-agent-manager/agents", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.RECEIVING_AGENTS_MANAGER]), ordersController.getReceivingManagerAgents);
 router.get("/orders/receiving-agent-manager/clients", isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([client_1.EmployeeRole.RECEIVING_AGENTS_MANAGER]), ordersController.getReceivingManagerClients);
 router.route("/orders/v2/statistics").get(isLoggedIn_1.isLoggedIn, (0, isAutherized_1.isAutherized)([

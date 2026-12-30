@@ -60,6 +60,7 @@ import {
   managerOrderStatusSchema,
   receivingManagerOrderWhere,
 } from "./receivingAgentManager";
+import {getReturnsRepositoryStatistics} from "./returnsRepository";
 
 const ordersRepository = new OrdersRepository();
 const employeesRepository = new EmployeesRepository();
@@ -2441,25 +2442,40 @@ export class OrdersService {
         (s) => s.status === "READY_TO_SEND",
       );
 
-      const inRepo = await this.getRepositoryOrderCount({
-        loggedInUser: data.loggedInUser,
-        secondaryStatus: "IN_REPOSITORY",
-      });
+      // Returns warehouse employees: their own cards (the app reads
+      // returnsRepository); the old fields carry the same counts for older builds
+      const returnsRepository = await getReturnsRepositoryStatistics(
+        data.loggedInUser,
+      );
+      const returnsCount = (status: string) =>
+        returnsRepository?.statuses.find((s) => s.status === status)?.count ?? 0;
 
-      const forwarded = await this.getRepositoryOrderCount({
-        loggedInUser: data.loggedInUser,
-        secondaryStatus: "IN_CAR",
-      });
+      const inRepo = returnsRepository
+        ? returnsCount("IN_REPOSITORY")
+        : await this.getRepositoryOrderCount({
+            loggedInUser: data.loggedInUser,
+            secondaryStatus: "IN_REPOSITORY",
+          });
 
-      const incomming = await this.getRepositoryOrderCount({
-        loggedInUser: data.loggedInUser,
-        repository_id: data.loggedInUser.repositoryId + "",
-        secondaryStatus: "IN_CAR",
-        getIncoming: "true",
-      });
+      const forwarded = returnsRepository
+        ? returnsCount("SENT")
+        : await this.getRepositoryOrderCount({
+            loggedInUser: data.loggedInUser,
+            secondaryStatus: "IN_CAR",
+          });
+
+      const incomming = returnsRepository
+        ? returnsCount("INCOMING")
+        : await this.getRepositoryOrderCount({
+            loggedInUser: data.loggedInUser,
+            repository_id: data.loggedInUser.repositoryId + "",
+            secondaryStatus: "IN_CAR",
+            getIncoming: "true",
+          });
 
       return {
         ...statistics,
+        ...(returnsRepository ? {returnsRepository} : {}),
         ordersStatisticsByStatus: [
           withReceingAgent,
           READY_TO_SEND,

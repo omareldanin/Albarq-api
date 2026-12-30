@@ -4777,9 +4777,8 @@ export class OrdersRepository {
   }) {
     const orderTimeline = await prisma.orderTimeline.findMany({
       where: {
+        orderId: data.params.orderID,
         order: {
-          id: data.params.orderID,
-          // API keys can only read their own client's orders.
           clientId: data.clientId,
         },
       },

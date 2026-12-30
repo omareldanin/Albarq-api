@@ -53,6 +53,7 @@ const path_1 = __importDefault(require("path"));
 const csv_parser_1 = __importDefault(require("csv-parser"));
 const ExcelJS = __importStar(require("exceljs"));
 const receivingAgentManager_1 = require("./receivingAgentManager");
+const returnsRepository_1 = require("./returnsRepository");
 const XlsxPopulate = require("xlsx-populate");
 const employeesRepository = new employees_repository_1.EmployeesRepository();
 const ordersService = new orders_service_1.OrdersService();
@@ -191,6 +192,18 @@ const getStoresOrdersWhere = async (query, loggedInUser) => {
     };
 };
 class OrdersController {
+    /** Returns warehouse employee: agents or branches of a home card. */
+    getReturnsRepositoryGroups = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const status = returnsRepository_1.returnsGroupStatusSchema.parse(req.query.status);
+        const data = await (0, returnsRepository_1.getReturnsGroups)(res.locals.user, status);
+        res.status(200).json({ status: "success", data });
+    });
+    /** Returns warehouse employee: the orders of a home card (or group). */
+    getReturnsRepositoryOrders = (0, catchAsync_1.catchAsync)(async (req, res) => {
+        const query = returnsRepository_1.returnsOrdersQuerySchema.parse(req.query);
+        const data = await (0, returnsRepository_1.getReturnsOrders)(res.locals.user, query);
+        res.status(200).json({ status: "success", data });
+    });
     getReceivingManagerAgents = (0, catchAsync_1.catchAsync)(async (req, res) => {
         const status = receivingAgentManager_1.managerStatusSchema.parse(req.query.status);
         const data = await (0, receivingAgentManager_1.getReceivingManagerAgents)(res.locals.user, status);
