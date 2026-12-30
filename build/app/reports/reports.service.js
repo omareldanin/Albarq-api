@@ -730,8 +730,10 @@ class ReportsService {
                 type === "CLIENT" &&
                 reportData.clientReport?.client.id !== user.id) ||
                 (type === "DELIVERY_AGENT" && !isSameBranch) ||
+                // His own branch's reports (made by the main branch) and his child branches' reports.
                 (type === "BRANCH" &&
-                    reportData.branchReport?.branch.id !== user.branchId)) {
+                    reportData.branchReport?.branch.id !== user.branchId &&
+                    reportData.branchReport?.branch.parentBranchId !== user.branchId)) {
                 throw new AppError_1.AppError("غير مصرح لك بالاطلاع علي هذا الكشف", 400);
             }
         }

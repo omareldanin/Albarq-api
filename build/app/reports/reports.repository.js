@@ -349,6 +349,15 @@ class ReportsRepository {
                                 }
                                 : undefined,
                         },
+                        // Branch reports: those the main branch made for this branch, and those of its
+                        // child branches.
+                        {
+                            branchReport: data.filters.branch
+                                ? {
+                                    branchId: data.filters.branch,
+                                }
+                                : undefined,
+                        },
                         {
                             branchReport: data.filters.branch
                                 ? {

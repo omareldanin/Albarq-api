@@ -147,6 +147,8 @@ exports.reportSelect = {
                 select: {
                     id: true,
                     name: true,
+                    // A branch manager may open the reports of his branch's child branches.
+                    parentBranchId: true,
                 },
             },
             orders: {
