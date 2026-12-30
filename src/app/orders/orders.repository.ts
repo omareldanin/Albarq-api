@@ -2079,8 +2079,12 @@ export class OrdersRepository {
         },
       };
     };
+    // Not with search text: the search (phone, name, address, receipt) matches few orders and
+    // is found through its own indexes; split by company, Postgres would instead walk every
+    // order of the company newest first looking for 10 matches (seconds).
+    const splitList = Boolean(companyParts) && listTake <= 1000 && !data.filters.search;
     const pageOf = async () => {
-      if (companyParts && listTake <= 1000) {
+      if (companyParts && splitList) {
         // Newest of each part up to this page, merged newest first; a part's newest are
         // always among the newest of both.
         const [mine, forwarded] = await Promise.all(
