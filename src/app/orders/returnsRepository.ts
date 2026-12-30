@@ -50,9 +50,10 @@ type ReturnsContext = {
 };
 
 /**
- * The employee's returns warehouse: the branch's RETURN warehouse, the one
- * «ادخال / اخراج رواجع المخزن» use. Null when the employee's warehouse is
- * not a returns warehouse (export warehouse employees keep their cards).
+ * The employee's returns warehouse («مخزن الموظف»): the one the account is
+ * linked to (also what the token's type / mainRepository come from). Null
+ * when that warehouse is not a returns warehouse (export warehouse employees
+ * keep their cards).
  */
 export async function getReturnsContext(
   user: loggedInUserType,
@@ -62,28 +63,25 @@ export async function getReturnsContext(
     where: {id: user.id},
     select: {
       branchId: true,
-      repository: {select: {type: true}},
-      branch: {
+      repository: {
         select: {
-          repositories: {
-            where: {type: "RETURN"},
-            select: {id: true, name: true, mainRepository: true},
-            orderBy: {id: "asc"},
-          },
+          id: true,
+          name: true,
+          type: true,
+          mainRepository: true,
+          branchId: true,
+          companyId: true,
         },
       },
     },
   });
-  const repository = employee?.branch?.repositories[0];
-  if (
-    employee?.repository?.type !== "RETURN" ||
-    !repository ||
-    !employee.branchId
-  )
+  const repository = employee?.repository;
+  if (repository?.type !== "RETURN" || repository.companyId !== user.companyID)
     return null;
   return {
     companyId: user.companyID,
-    branchId: employee.branchId,
+    // «مع المندوب»: the employee's branch agents (else the warehouse's branch)
+    branchId: employee?.branchId ?? repository.branchId,
     repositoryId: repository.id,
     repositoryName: repository.name,
     mainRepository: repository.mainRepository,
