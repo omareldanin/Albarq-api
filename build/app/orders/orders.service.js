@@ -730,13 +730,18 @@ class OrdersService {
         }
         // Update Order Timeline
         try {
-            if (data.orderData.status && oldOrderData.status !== newOrder.status) {
+            // The client's webhook is called when the status changes, and also when the paid
+            // amount changes in any status (then the body carries the new paidAmount).
+            const paidAmountChanged = newOrder.paidAmount !== oldOrderData.paidAmount;
+            if ((data.orderData.status && oldOrderData.status !== newOrder.status) ||
+                paidAmountChanged) {
                 (0, clientWebhook_1.notifyClientWebhook)({
                     clientId: newOrder.client.id,
                     orderId: newOrder.id,
                     receiptNumber: newOrder.receiptNumber,
                     status: newOrder.status,
                     paidAmount: newOrder.paidAmount,
+                    paidAmountChanged,
                     note: data.orderData.notes,
                 }).catch((err) => {
                     console.error("[webhook] unhandled:", err);

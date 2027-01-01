@@ -140,7 +140,7 @@ exports.postClientWebhook = postClientWebhook;
  * Fire-and-forget: never blocks or fails the caller.
  */
 const notifyClientWebhook = async (params) => {
-    const { clientId, orderId, receiptNumber, status, paidAmount, note } = params;
+    const { clientId, orderId, receiptNumber, status, paidAmount, paidAmountChanged, note, } = params;
     try {
         const client = await db_1.prisma.client.findUnique({
             where: { id: clientId },
@@ -160,7 +160,7 @@ const notifyClientWebhook = async (params) => {
                 id: orderId,
                 receiptNumber,
                 status: mapped.external,
-                ...(exports.PAID_AMOUNT_STATUSES.includes(status) && {
+                ...((paidAmountChanged || exports.PAID_AMOUNT_STATUSES.includes(status)) && {
                     paidAmount: paidAmount ?? 0,
                 }),
                 ...(note && { note }),

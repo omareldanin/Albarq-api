@@ -14,7 +14,7 @@ export interface WebhookPayload {
   id: string;
   receiptNumber: string;
   status: string;
-  /** Sent only with PAID_AMOUNT_STATUSES. */
+  /** Sent with PAID_AMOUNT_STATUSES, and whenever the paid amount changed. */
   paidAmount?: number;
   note?: string;
   test?: boolean;
@@ -176,9 +176,19 @@ export const notifyClientWebhook = async (params: {
   receiptNumber: string;
   status: OrderStatus;
   paidAmount?: number | null;
+  /** The paid amount changed in this update: send it whatever the status. */
+  paidAmountChanged?: boolean;
   note?: string;
 }) => {
-  const {clientId, orderId, receiptNumber, status, paidAmount, note} = params;
+  const {
+    clientId,
+    orderId,
+    receiptNumber,
+    status,
+    paidAmount,
+    paidAmountChanged,
+    note,
+  } = params;
 
   try {
     const client = await prisma.client.findUnique({
@@ -201,7 +211,7 @@ export const notifyClientWebhook = async (params: {
         id: orderId,
         receiptNumber,
         status: mapped.external,
-        ...(PAID_AMOUNT_STATUSES.includes(status) && {
+        ...((paidAmountChanged || PAID_AMOUNT_STATUSES.includes(status)) && {
           paidAmount: paidAmount ?? 0,
         }),
         ...(note && {note}),
