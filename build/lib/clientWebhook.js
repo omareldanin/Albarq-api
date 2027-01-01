@@ -3,11 +3,18 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.notifyClientWebhook = exports.postClientWebhook = exports.checkWebhookUrl = void 0;
+exports.notifyClientWebhook = exports.postClientWebhook = exports.checkWebhookUrl = exports.PAID_AMOUNT_STATUSES = void 0;
+const client_1 = require("@prisma/client");
 const config_1 = require("../config");
 const promises_1 = __importDefault(require("node:dns/promises"));
 const node_net_1 = __importDefault(require("node:net"));
 const db_1 = require("../database/db");
+/** Statuses whose webhook also carries the order's paidAmount. */
+exports.PAID_AMOUNT_STATUSES = [
+    client_1.OrderStatus.DELIVERED,
+    client_1.OrderStatus.PARTIALLY_RETURNED,
+    client_1.OrderStatus.REPLACED,
+];
 const WEBHOOK_TIMEOUT_MS = 10_000;
 /** Loopback, private, link-local (cloud metadata), CGNAT, multicast and reserved ranges. */
 const isNonPublicAddress = (ip) => {
@@ -133,7 +140,7 @@ exports.postClientWebhook = postClientWebhook;
  * Fire-and-forget: never blocks or fails the caller.
  */
 const notifyClientWebhook = async (params) => {
-    const { clientId, receiptNumber, status, note } = params;
+    const { clientId, orderId, receiptNumber, status, paidAmount, note } = params;
     try {
         const client = await db_1.prisma.client.findUnique({
             where: { id: clientId },
@@ -150,8 +157,12 @@ const notifyClientWebhook = async (params) => {
             url: client.webhookUrl,
             token: client.token,
             payload: {
+                id: orderId,
                 receiptNumber,
                 status: mapped.external,
+                ...(exports.PAID_AMOUNT_STATUSES.includes(status) && {
+                    paidAmount: paidAmount ?? 0,
+                }),
                 ...(note && { note }),
             },
         });

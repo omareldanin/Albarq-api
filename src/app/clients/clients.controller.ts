@@ -14,6 +14,7 @@ import {
 } from "./clients.dto";
 import {
   checkWebhookUrl,
+  PAID_AMOUNT_STATUSES,
   postClientWebhook,
   type StatusMapping,
 } from "../../lib/clientWebhook";
@@ -285,8 +286,13 @@ export class ClientsController {
       url: client.webhookUrl,
       token: client.token,
       payload: {
+        id: "0",
         receiptNumber: "TEST-0001",
         status: mappings[0]?.external ?? "TEST",
+        ...(mappings[0] &&
+          PAID_AMOUNT_STATUSES.includes(mappings[0].internal) && {
+            paidAmount: 0,
+          }),
         note: "رسالة تجريبية من البرق",
         test: true,
       },

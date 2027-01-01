@@ -967,8 +967,10 @@ export class OrdersService {
       if (data.orderData.status && oldOrderData.status !== newOrder.status) {
         notifyClientWebhook({
           clientId: newOrder.client.id,
+          orderId: newOrder.id,
           receiptNumber: newOrder.receiptNumber,
           status: newOrder.status,
+          paidAmount: newOrder.paidAmount,
           note: data.orderData.notes,
         }).catch((err) => {
           console.error("[webhook] unhandled:", err);

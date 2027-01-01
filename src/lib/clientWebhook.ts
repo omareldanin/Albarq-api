@@ -10,11 +10,22 @@ export interface StatusMapping {
 }
 
 export interface WebhookPayload {
+  /** The order's id in our system (a string, as in our API). */
+  id: string;
   receiptNumber: string;
   status: string;
+  /** Sent only with PAID_AMOUNT_STATUSES. */
+  paidAmount?: number;
   note?: string;
   test?: boolean;
 }
+
+/** Statuses whose webhook also carries the order's paidAmount. */
+export const PAID_AMOUNT_STATUSES: OrderStatus[] = [
+  OrderStatus.DELIVERED,
+  OrderStatus.PARTIALLY_RETURNED,
+  OrderStatus.REPLACED,
+];
 
 export interface WebhookResult {
   ok: boolean;
@@ -161,11 +172,13 @@ export const postClientWebhook = async (params: {
  */
 export const notifyClientWebhook = async (params: {
   clientId: number;
+  orderId: string;
   receiptNumber: string;
   status: OrderStatus;
+  paidAmount?: number | null;
   note?: string;
 }) => {
-  const {clientId, receiptNumber, status, note} = params;
+  const {clientId, orderId, receiptNumber, status, paidAmount, note} = params;
 
   try {
     const client = await prisma.client.findUnique({
@@ -185,8 +198,12 @@ export const notifyClientWebhook = async (params: {
       url: client.webhookUrl,
       token: client.token,
       payload: {
+        id: orderId,
         receiptNumber,
         status: mapped.external,
+        ...(PAID_AMOUNT_STATUSES.includes(status) && {
+          paidAmount: paidAmount ?? 0,
+        }),
         ...(note && {note}),
       },
     });
