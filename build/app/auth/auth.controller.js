@@ -23,11 +23,11 @@ class AuthController {
         const user = auth_dto_1.UserSigninSchema.parse(req.body);
         const returnedUser = await authModel.signin(user);
         if (!returnedUser) {
-            throw new AppError_1.AppError("حطأ في البيانات تاكد من ادخال البيانات بشكل صحيح", 401);
+            throw new AppError_1.AppError("خطأ في البيانات تاكد من ادخال البيانات بشكل صحيح", 401);
         }
         const isValidPassword = bcrypt_1.default.compareSync(user.password + config_1.env.PASSWORD_SALT, returnedUser.password);
         if (!isValidPassword) {
-            throw new AppError_1.AppError("حطأ في البيانات تاكد من ادخال البيانات بشكل صحيح", 401);
+            throw new AppError_1.AppError("خطأ في البيانات تاكد من ادخال البيانات بشكل صحيح", 401);
         }
         const token = jsonwebtoken_1.default.sign({
             id: returnedUser?.id,

@@ -29,13 +29,14 @@ const transports = [
     new winston_1.default.transports.Console({
         level: "error", // ONLY errors
     }),
+    // Capped: 20 MB per file, the last 5 files kept (error.log is always the newest), so the
+    // log can no longer fill the disk. The old logs/all.log was an exact copy of this file.
     new winston_1.default.transports.File({
         filename: "logs/error.log",
         level: "error", // ONLY errors
-    }),
-    new winston_1.default.transports.File({
-        filename: "logs/all.log",
-        level: "error", // ONLY errors
+        maxsize: 20 * 1024 * 1024,
+        maxFiles: 5,
+        tailable: true,
     }),
 ];
 exports.Logger = winston_1.default.createLogger({

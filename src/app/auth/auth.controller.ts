@@ -9,7 +9,11 @@ import {revokeUserSessions} from "../../lib/sessions";
 import type {loggedInUserType} from "../../types/user";
 import {sendNotification} from "../notifications/helpers/sendNotification";
 import {UsersRepository} from "../users/users.repository";
-import {ChangePasswordSchema, RefreshTokenSchema, UserSigninSchema} from "./auth.dto";
+import {
+  ChangePasswordSchema,
+  RefreshTokenSchema,
+  UserSigninSchema,
+} from "./auth.dto";
 import {AuthRepository} from "./auth.repository";
 
 const authModel = new AuthRepository();
@@ -23,7 +27,7 @@ export class AuthController {
 
     if (!returnedUser) {
       throw new AppError(
-        "حطأ في البيانات تاكد من ادخال البيانات بشكل صحيح",
+        "خطأ في البيانات تاكد من ادخال البيانات بشكل صحيح",
         401,
       );
     }
@@ -35,7 +39,7 @@ export class AuthController {
 
     if (!isValidPassword) {
       throw new AppError(
-        "حطأ في البيانات تاكد من ادخال البيانات بشكل صحيح",
+        "خطأ في البيانات تاكد من ادخال البيانات بشكل صحيح",
         401,
       );
     }
@@ -193,7 +197,10 @@ export class AuthController {
     const user = res.locals.user as loggedInUserType;
     const parsed = ChangePasswordSchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new AppError(parsed.error.issues[0]?.message ?? "بيانات غير صحيحة", 400);
+      throw new AppError(
+        parsed.error.issues[0]?.message ?? "بيانات غير صحيحة",
+        400,
+      );
     }
     const {currentPassword, newPassword} = parsed.data;
 
@@ -203,7 +210,10 @@ export class AuthController {
       throw new AppError("كلمة المرور الحالية غير صحيحة", 400);
     }
 
-    await authModel.setPassword(user.id, bcrypt.hashSync(newPassword + salt, 12));
+    await authModel.setPassword(
+      user.id,
+      bcrypt.hashSync(newPassword + salt, 12),
+    );
 
     res.status(200).json({status: "success"});
 
@@ -238,7 +248,8 @@ export class AuthController {
             },
           })
         : null;
-      const companyID = target?.employee?.companyId ?? target?.client?.companyId;
+      const companyID =
+        target?.employee?.companyId ?? target?.client?.companyId;
       if (!companyID || companyID !== loggedInUser.companyID) {
         throw new AppError("المستخدم غير موجود", 404);
       }

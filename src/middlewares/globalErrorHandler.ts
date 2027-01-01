@@ -179,6 +179,9 @@ export default (
     err.statusCode = err.statusCode || 500;
     err.status = err.status || "error";
 
+    // The error as answered to the client (after mapping Zod, JWT, Prisma and Multer errors).
+    let answered: AppError = err;
+
     if (env.NODE_ENV === "development") {
         sendErrorDev(err, res);
     } else if (env.NODE_ENV === "production") {
@@ -207,8 +210,15 @@ export default (
             error = handleMulterError(err);
         }
 
+        answered = error;
         sendErrorProd(error, res);
     }
+
+    // Expected client errors (4xx: order not found, already added, invalid input, session
+    // ended...) are answered with their message and not logged. Logging each one with its
+    // stack filled the server disk (logs/error.log reached 23 GB). Server errors are still logged.
+    const answeredStatus = answered.isOperational ? answered.statusCode : 500;
+    if (answeredStatus < 500) return;
 
     // Which request failed, and for whom, so errors can be traced to an endpoint.
     const user = res.locals?.user as { id?: number } | undefined;
